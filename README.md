@@ -72,7 +72,7 @@ python3 main.py
 
 ## Quick Start Workflow
 
-1. **Connect Backend**: Choose **Simulator**, **LinuxCNC (Live)**, or **GRBL** (select serial port or enter `tcp://<ip>:<port>`), select your camera, and click **Apply Backend**.
+1. **Connect Backend**: Choose **Simulator**, **LinuxCNC**, or **GRBL** (select serial port or enter `tcp://<ip>:<port>`), select your camera, and click **Apply Backend**.
 2. **Calibrate Camera**: Jog the crosshair over the calibration dot using the **Manual Jog** pad and click **Run Auto-Calibration**. Once complete, `calibration.json` is saved automatically.
 3. **Position on Edge**: Jog the crosshair onto the boundary of your template and adjust **Threshold** and **Smoothing** until the edge is crisp.
 4. **Trace Contour**: Click **Start Edge Following**. Tune **Look-Ahead**, **Feed Rate**, and **Servo Gain** live if needed. With **Auto-Stop at Closed Loop** enabled, tracing stops automatically when returning to the start point.
