@@ -14,6 +14,7 @@ import threading
 import numpy as np
 import cv2
 from machine import MachineInterface
+from camera_utils import open_camera_capture
 
 try:
     import serial
@@ -22,20 +23,20 @@ except ImportError:
     serial = None
 
 def list_serial_ports() -> list[str]:
-    """Return available serial ports plus an Ethernet TCP placeholder example."""
+    """Return available serial ports across Linux/Windows/macOS plus TCP example."""
     found: set[str] = set()
 
     if serial is not None:
         for p in serial.tools.list_ports.comports(include_links=True):
             found.add(p.device)
 
-    for pattern in ("/dev/ttyACM*", "/dev/ttyUSB*", "/dev/serial/by-id/*"):
+    for pattern in ("/dev/ttyACM*", "/dev/ttyUSB*", "/dev/cu.usb*", "/dev/serial/by-id/*"):
         for path in glob.glob(pattern):
             found.add(os.path.realpath(path))
 
     ports = sorted(found)
     if not ports:
-        ports = ["/dev/ttyACM0", "/dev/ttyUSB0"]
+        ports = ["COM3"] if os.name == "nt" else ["/dev/ttyACM0", "/dev/ttyUSB0"]
     ports.append("tcp://192.168.1.50:23")
     return ports
 
@@ -120,10 +121,10 @@ class GRBLMachine(MachineInterface):
         time.sleep(1.0)
         self.transport.reset_input_buffer()
 
-        self.cap: cv2.VideoCapture | None = cv2.VideoCapture(camera_index, cv2.CAP_V4L2)
+        self.cap: cv2.VideoCapture | None = open_camera_capture(camera_index)
         if not self.cap.isOpened():
             self.cap.release()
-            self.cap = cv2.VideoCapture(camera_index)
+            self.cap = open_camera_capture(camera_index)
         if not self.cap.isOpened():
             self.cap.release()
             self.cap = None

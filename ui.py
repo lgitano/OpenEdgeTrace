@@ -110,7 +110,7 @@ class MainWindow(QMainWindow):
         hw_box = QGroupBox("Machine && Camera")
         hw_form = QFormLayout(hw_box)
         self.backend_combo = QComboBox()
-        self.backend_combo.addItems(["Simulator", "LinuxCNC (Live)", "GRBL"])
+        self.backend_combo.addItems(["Simulator", "LinuxCNC", "GRBL"])
 
         port_row = QHBoxLayout()
         self.port_combo = QComboBox()

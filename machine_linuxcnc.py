@@ -10,6 +10,7 @@ import time
 import numpy as np
 import cv2
 from machine import MachineInterface
+from camera_utils import open_camera_capture
 
 try:
     import linuxcnc
