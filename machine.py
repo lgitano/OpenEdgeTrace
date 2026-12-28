@@ -1,5 +1,5 @@
 """
-Machine abstraction layer and desktop simulation backend for OpenScanCNC.
+Machine abstraction layer and desktop simulation backend for OpenEdgeTrace.
 
 This module defines the `MachineInterface` base class that all hardware
 adapters (e.g., LinuxCNC, FluidNC, GRBL) must implement, along with a
@@ -29,11 +29,15 @@ class MachineInterface:
         """Capture and return the current camera frame as a BGR NumPy array."""
         raise NotImplementedError
 
+    def close(self) -> None:
+        """Release any hardware or camera resources cleanly."""
+        self.stop()
+
 
 class SimulatedMachine(MachineInterface):
     """
     Simulates a 2-axis CNC machine with a downward-facing camera moving over
-    a high-resolution synthetic template.
+    a high-resolution synthetic template including a calibration dot.
     """
 
     def __init__(self) -> None:
@@ -64,6 +68,9 @@ class SimulatedMachine(MachineInterface):
         )
         cv2.fillPoly(self.world, [pts], (30, 30, 30))
 
+        # Draw a 1.5 mm diameter calibration dot at (45.0 mm, 45.0 mm) -> (900, 900 px)
+        cv2.circle(self.world, (900, 900), radius=15, color=(20, 20, 20), thickness=-1)
+
         # Add subtle sensor noise for realistic thresholding behavior
         noise = np.random.normal(0, 4, self.world.shape).astype(np.int16)
         self.world = np.clip(
@@ -75,6 +82,12 @@ class SimulatedMachine(MachineInterface):
         self.y_mm: float = 58.8
         self.vx: float = 0.0
         self.vy: float = 0.0
+
+    def move_near_calibration_dot(self) -> None:
+        """Jog simulator near the reference dot (slightly off-center for testing)."""
+        self.stop()
+        self.x_mm = 46.2
+        self.y_mm = 44.1
 
     def get_position(self) -> tuple[float, float]:
         """Return the simulated machine X/Y position in millimeters."""

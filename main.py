@@ -1,5 +1,5 @@
 """
-Application entry point for OpenScanCNC.
+Application entry point for OpenEdgeTrace.
 """
 
 import sys

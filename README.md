@@ -1,32 +1,99 @@
-# OpenScanCNC
+# OpenEdgeTrace
 
-An open-source optical template scanner and edge-following tool for CNC machines, inspired by SheetCam's *Scanything*. Built with **Python**, **PySide6 (Qt6)**, and **OpenCV**.
+[![License: GPL v3](https://shields.io)](https://gnu.org)
+[![Python 3.10+](https://shields.io)](https://python.org)
+[![PySide6](https://shields.io)](https://qt.io)
+[![OpenCV](https://shields.io)](https://opencv.org)
 
-## Features (v0.1.0 - Prototype)
-- **Modular Machine Backend (`MachineInterface`)**: Decoupled architecture ready for LinuxCNC, FluidNC/GRBL, or desktop simulation.
-- **Real-Time Edge Tracking (`EdgeTracker`)**: Uses Gaussian smoothing, binary thresholding, and a directional look-ahead circle to follow contours continuously.
-- **Desktop Simulation (`SimulatedMachine`)**: Virtual workpiece with adjustable camera rotation and noise to test control loops without hardware.
-- **Live Qt6 Interface (`MainWindow`)**: Real-time tuning of smoothing, threshold, feed rate, and servo gain with Original, Mask, and Mixed overlay views.
+An open-source, cross-platform **optical template scanner and closed-loop edge follower** for CNC routers, plasma cutters, and laser engravers. Mount a downward-facing USB microscope or webcam to your toolhead, automatically calibrate scale and rotation on a reference dot, trace physical templates in real time, and export clean **DXF** or **SVG** vectors.
+
+![OpenEdgeTrace Screenshot](docs/screenshot_main.png)
+
+## Key Features
+
+- **Multi-Backend Hardware Architecture (`MachineInterface`)**:
+  - **LinuxCNC 2.9 / 2.10**: Native Python NML integration (`linuxcnc.stat` & `linuxcnc.command`) with automatic `linuxcnc.nml` discovery—no external C++ server binaries required.
+  - **GRBL 1.1+ / FluidNC / grblHAL**: Supports both USB Serial (`/dev/ttyACM*`, `/dev/ttyUSB*`, `COM*`) and Ethernet/TCP sockets (`tcp://host:port`) with low-latency real-time jogging (`$J=G91` + `0x85`).
+  - **Built-in Physics Simulator**: Test vision thresholds, auto-calibration, and control loops on the desktop without connected hardware.
+- **Automatic 2-Axis Dot Calibration**:
+  - Measures exact `mm/pixel` scaling and camera mounting angle (`-180°` to `+180°`) from two known axis test steps over a dark reference dot.
+  - Automatically saves and reloads calibration parameters via `calibration.json`.
+- **Adaptive Closed-Loop Edge Following**:
+  - Combines a directional look-ahead circle, radial edge-centering, adaptive sharp-corner deceleration, and out-of-circle edge recovery.
+  - Automatic closed-loop stop once the toolhead returns to the contour start point.
+- **Live Split-Screen Qt6 Interface**:
+  - Resizable side-by-side camera viewport (*Mask*, *Mixed Overlay*, *Original*) and real-time 2D toolpath preview with synchronized slider/spinbox parameter controls.
+- **Zero-Dependency CAD / Vector Export**:
+  - Simplifies recorded encoder paths via Ramer-Douglas-Peucker approximation and writes standard **R12 ASCII DXF** polylines and 1:1 millimeter-scaled **SVG** files.
+
+---
+
+## Hardware Setup
+
+1. **Camera Mounting**: Rigidly attach a USB microscope or downward-facing webcam to the spindle housing or laser module so the working surface is sharply in focus (recommended field of view: `8 × 6 mm` to `20 × 15 mm`).
+2. **Lighting & Contrast**: Ensure even illumination without harsh glare. Use the **Channel** selector (`Gray`, `Red`, `Green`, `Blue`) and **Threshold** slider to achieve a clean black-and-white separation in **Mask (Binarized)** view.
+3. **Calibration Reference Dot**: Draw or print a ~`1.0–1.5 mm` matte black dot on white paper placed on the workbed.
+
+![Hardware Mount Example](docs/hardware_setup.jpg)
+
+---
 
 ## Installation
 
 ```bash
-git clone https://github.com<your-username>/openscancnc.git
-cd openscancnc
+git clone https://github.com<your-username>/OpenEdgeTrace.git
+cd OpenEdgeTrace
+
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
-```
 
-## Usage
-
-```bash
 python3 main.py
 ```
 
-## Roadmap
-- [ ] Automatic 2-axis dot calibration (scale & camera rotation matrix)
-- [ ] DXF / SVG contour export (`ezdxf` + Ramer-Douglas-Peucker simplification)
-- [ ] Native LinuxCNC 2.9 / 2.10 adapter (`linuxcnc` Python module)
-- [ ] FluidNC / GRBL serial & WebSocket adapter
+*(Note for LinuxCNC users: Run `python3 main.py` using the system Python environment where the `linuxcnc` module is installed, or create the venv with `--system-site-packages`.)*
+
+---
+
+## Quick Start Workflow
+
+1. **Connect Backend**: Choose **Simulator**, **LinuxCNC (Live)**, or **GRBL** (select serial port or enter `tcp://<ip>:<port>`), select your camera, and click **Apply Backend**.
+2. **Calibrate Camera**: Jog the crosshair over the calibration dot using the **Manual Jog** pad and click **Run Auto-Calibration**. Once complete, `calibration.json` is saved automatically.
+3. **Position on Edge**: Jog the crosshair onto the boundary of your template and adjust **Threshold** and **Smoothing** until the edge is crisp.
+4. **Trace Contour**: Click **Start Edge Following**. Tune **Look-Ahead**, **Feed Rate**, and **Servo Gain** live if needed. With **Auto-Stop at Closed Loop** enabled, tracing stops automatically when returning to the start point.
+5. **Export**: Click **Export DXF/SVG...** to save the simplified contour for your CAM or laser software (e.g., SheetCam, FreeCAD, LightBurn, OpenBurn).
+
+---
+
+## Parameter Tuning Guide
+
+| Contour Type | Look-Ahead Radius | Feed Rate | Servo Gain | Notes |
+| :--- | :---: | :---: | :---: | :--- |
+| **Smooth / Large Shapes** | `65 – 90 px` | `20 – 30 %` | `50 – 70 %` | Fast, ripple-free tracking along gentle curves |
+| **90° Corners & Polygons** | `45 – 60 px` | `12 – 18 %` | `40 – 65 %` | Balanced corner deceleration and straight speed |
+| **Acute Angles & Fine Detail** | `25 – 35 px` | `8 – 12 %` | `20 – 35 %` | Reaches deep into sharp tips without overshooting |
+
+---
+
+## Project Architecture
+
+```text
+OpenEdgeTrace/
+├── main.py               # Application entry point
+├── ui.py                 # Main PySide6 window and control loop
+├── widgets.py            # Camera viewport, live 2D path preview, jog pad, slider rows
+├── tracker.py            # OpenCV thresholding, look-ahead circle, corner deceleration
+├── calibration.py        # 2-axis dot calibration state machine & JSON persistence
+├── export.py             # Ramer-Douglas-Peucker simplification + DXF/SVG writers
+├── camera_utils.py       # V4L2 video capture device enumeration
+├── machine.py            # Abstract MachineInterface & desktop physics simulator
+├── machine_linuxcnc.py   # Native LinuxCNC 2.9/2.10 NML adapter
+└── machine_grbl.py       # GRBL 1.1+ / FluidNC USB Serial & TCP/Ethernet adapter
+```
+
+---
+
+## License
+
+This project is licensed under the **GNU General Public License v3.0 (GPLv3)** — see the [LICENSE](LICENSE) file for details.
 
