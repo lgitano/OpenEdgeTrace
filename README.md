@@ -28,6 +28,21 @@ An open-source, cross-platform **optical template scanner and closed-loop edge f
 
 ---
 
+## Roadmap
+
+- [x] Real-time closed-loop edge tracking with adaptive corner deceleration
+- [x] Automatic 2-axis dot calibration with persistent `calibration.json`
+- [x] Native LinuxCNC 2.9 / 2.10 NML backend (`linuxcnc.stat` & `linuxcnc.command`)
+- [x] GRBL 1.1+ / FluidNC backend over USB Serial and TCP/Ethernet
+- [x] Zero-dependency R12 DXF and 1:1 millimeter-scaled SVG export
+- [ ] **Embeddable Plugin / Dock Widget** for [OpenBurn](https://github.com) and **LinuxCNC QtVCP / QtDragon**
+- [ ] **Remote LinuxCNC over Ethernet** (`linuxcncrsh` TCP interface)
+- [ ] **Lens Distortion Calibration** (optional chessboard calibration for wide-angle USB microscopes)
+- [ ] **Additional Controller Backends** (Mach3/Mach4, UCCNC, Klipper)
+- [ ] **Configurable Export Simplification Tolerance** & Bezier/Spline fitting
+
+---
+
 ## Hardware Setup
 
 1. **Camera Mounting**: Rigidly attach a USB microscope or downward-facing webcam to the spindle housing or laser module so the working surface is sharply in focus (recommended field of view: `8 × 6 mm` to `20 × 15 mm`).
@@ -41,7 +56,7 @@ An open-source, cross-platform **optical template scanner and closed-loop edge f
 ## Installation
 
 ```bash
-git clone https://github.com/OpenEdgeTrace.git
+git clone https://github.com<your-username>/OpenEdgeTrace.git
 cd OpenEdgeTrace
 
 python3 -m venv .venv
