@@ -41,7 +41,7 @@ An open-source, cross-platform **optical template scanner and closed-loop edge f
 ## Installation
 
 ```bash
-git clone https://github.com<your-username>/OpenEdgeTrace.git
+git clone https://github.com/OpenEdgeTrace.git
 cd OpenEdgeTrace
 
 python3 -m venv .venv
