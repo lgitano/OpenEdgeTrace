@@ -50,11 +50,7 @@ jobs:
           pip install -r requirements.txt pyinstaller
 
       - name: Build standalone binary with PyInstaller
-        run: |
-          pyinstaller --noconfirm --clean --windowed \
-            --name OpenEdgeTrace \
-            --hidden-import=serial.tools.list_ports \
-            main.py
+        run: pyinstaller --noconfirm --clean --windowed --icon=icon.ico --name OpenEdgeTrace --hidden-import=serial.tools.list_ports main.py
 
       - name: Package Linux archive
         if: matrix.archive_type == 'tar'

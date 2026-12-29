@@ -5,9 +5,10 @@ Provides three freely rearrangeable dock widgets (Controls, Camera View,
 Tracking Result) with persistent window geometry/dock layout via QSettings.
 """
 
+import os
 import numpy as np
 from PySide6.QtCore import Qt, QTimer, QSettings
-from PySide6.QtGui import QCloseEvent
+from PySide6.QtGui import QCloseEvent, QIcon
 from PySide6.QtWidgets import (
     QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QPushButton,
     QLabel, QComboBox, QCheckBox, QGroupBox, QFormLayout,
@@ -48,6 +49,10 @@ class MainWindow(QMainWindow):
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.update_loop)
         self.timer.start(int(self.dt * 1000))
+
+        icon_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "icon.png")
+        if os.path.exists(icon_path):
+            self.setWindowIcon(QIcon(icon_path))
 
     def _build_ui(self) -> None:
         # Remove empty central widget so docks can occupy the entire window freely

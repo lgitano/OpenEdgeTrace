@@ -32,13 +32,14 @@ An open-source, cross-platform **optical template scanner and closed-loop edge f
 
 - [x] Real-time closed-loop edge tracking with adaptive corner deceleration
 - [x] Automatic 2-axis dot calibration with persistent `calibration.json`
-- [x] Native LinuxCNC 2.9 / 2.10 NML backend (`linuxcnc.stat` & `linuxcnc.command`)
-- [x] GRBL 1.1+ / FluidNC backend over USB Serial and TCP/Ethernet
+- [x] Freely dockable & zoomable workspace (`QDockWidget` + `QGraphicsView`)
+- [x] Native LinuxCNC 2.9 / 2.10 NML backend & Remote TCP (`linuxcncrsh` port `5007`)
+- [x] GRBL 1.1+ / FluidNC / grblHAL backend over USB Serial and TCP/Ethernet
+- [x] Marlin (Serial), Klipper (Moonraker HTTP), and UDP Bridge (`Mach3` / `Mach4` / `UCCNC`)
 - [x] Zero-dependency R12 DXF and 1:1 millimeter-scaled SVG export
-- [ ] **Embeddable Plugin / Dock Widget** for [OpenBurn](https://github.com) and **LinuxCNC QtVCP / QtDragon**
-- [ ] **Remote LinuxCNC over Ethernet** (`linuxcncrsh` TCP interface)
+- [x] Embeddable `EdgeTraceWidget` plugin for [OpenBurn](https://github.com)
+- [ ] **LinuxCNC QtVCP / QtDragon Tab Integration**
 - [ ] **Lens Distortion Calibration** (optional chessboard calibration for wide-angle USB microscopes)
-- [ ] **Additional Controller Backends** (Mach3/Mach4, UCCNC, Klipper)
 - [ ] **Configurable Export Simplification Tolerance** & Bezier/Spline fitting
 
 ---
