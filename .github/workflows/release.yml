@@ -47,6 +47,7 @@ jobs:
       - name: Build AppImage & .deb
         run: |
           pyinstaller --noconfirm --clean --onedir --windowed --icon=icon.png --add-data "icon.png:." --collect-all cv2 --name OpenEdgeTrace --hidden-import=serial.tools.list_ports main.py
+          tar -czvf OpenEdgeTrace-Linux-x86_64.tar.gz -C dist OpenEdgeTrace
           mkdir -p AppDir/usr/bin AppDir/usr/share/icons/hicolor/256x256/apps
           cp -r dist/OpenEdgeTrace/* AppDir/usr/bin/
           cp icon.png AppDir/OpenEdgeTrace.png
@@ -75,6 +76,7 @@ jobs:
           tag_name: ${{ github.event.inputs.release_tag || github.ref_name }}
           files: |
             OpenEdgeTrace-Linux-x86_64.AppImage
+            OpenEdgeTrace-Linux-x86_64.tar.gz
             open-edge-trace_1.0.0_all.deb
 
   build-windows:
