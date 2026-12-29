@@ -27,10 +27,7 @@ permissions:
 
 jobs:
   build:
-    if: >-
-      github.event_name == 'push' ||
-      inputs.target_os == 'all' ||
-      startsWith(matrix.platform_id, inputs.target_os)
+    if: github.event_name == 'push' || github.event.inputs.target_os == 'all' || startsWith(matrix.platform_id, github.event.inputs.target_os)
     strategy:
       fail-fast: false
       matrix:
@@ -165,10 +162,10 @@ jobs:
           fi
           hdiutil create -volname "OpenEdgeTrace" -srcfolder dmg_staging -ov -format UDZO "$DMG_NAME"
 
-      - name: Upload Release Assets
+       - name: Upload Release Assets
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ inputs.release_tag || github.ref_name }}
+          tag_name: ${{ github.event.inputs.release_tag || github.ref_name }}
           files: |
             OpenEdgeTrace-Linux-x86_64.AppImage
             open-edge-trace_1.0.0_all.deb
