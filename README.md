@@ -67,8 +67,23 @@ An open-source, cross-platform **optical template scanner and closed-loop edge f
 ![Hardware Mount Example](docs/hardware_setup.jpg)
 
 ---
+## System Requirements & Prebuilt Releases
 
-## Installation
+Prebuilt binaries for all major desktop platforms are available on the [Releases](https://github.com) page:
+
+| Platform | Package Format | Minimum OS Version | Notes |
+| :--- | :--- | :--- | :--- |
+| **Linux (x86_64)** | `.AppImage` | Ubuntu 22.04 / Debian 12+ (`GLIBC 2.35+`) | Single-file executable (`chmod +x` and run) |
+| **Linux (Universal)** | `.deb` (`all`) | Debian 12/13, Ubuntu 22.04+, Raspberry Pi OS (`amd64`, `arm64`, `armhf`) | Uses system Python; supports native LinuxCNC NML |
+| **Windows (x64)** | `.zip` (`.exe`) | Windows 10 / Windows 11 (64-bit) | Standalone single-file executable |
+| **macOS (Intel)** | `.dmg` (`x86_64`) | macOS 12 Monterey or newer | Right-click -> *Open* on first launch (unsigned) |
+| **macOS (Apple Silicon)** | `.dmg` (`arm64`) | macOS 12 Monterey or newer | Right-click -> *Open* on first launch (unsigned) |
+
+*(Note: Users on older Intel Macs such as macOS 10.14 Mojave can run OpenEdgeTrace directly from source using Python 3.9/3.10 with `PySide6==6.3.2` and `opencv-python==4.6.0.66`.)*
+
+---
+
+## Installation from source
 
 ```bash
 git clone https://github.com/OpenEdgeTrace.git
