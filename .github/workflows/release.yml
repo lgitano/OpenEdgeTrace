@@ -122,7 +122,8 @@ jobs:
           mkdir -p dmg_staging
           cp -r dist/OpenEdgeTrace.app dmg_staging/
           ln -s /Applications dmg_staging/Applications
-          hdiutil create -volname "OpenEdgeTrace" -srcfolder dmg_staging -ov -format UDZO OpenEdgeTrace-macOS-Intel-x86_64.dmg
+          sleep 2
+          hdiutil create -fs HFS+ -volname "OpenEdgeTrace" -srcfolder dmg_staging -ov -format UDZO OpenEdgeTrace-macOS-Intel-x86_64.dmg
       - name: Upload macOS Intel Asset
         uses: softprops/action-gh-release@v2
         with:
@@ -147,7 +148,8 @@ jobs:
           mkdir -p dmg_staging
           cp -r dist/OpenEdgeTrace.app dmg_staging/
           ln -s /Applications dmg_staging/Applications
-          hdiutil create -volname "OpenEdgeTrace" -srcfolder dmg_staging -ov -format UDZO OpenEdgeTrace-macOS-AppleSilicon-arm64.dmg
+          sleep 2
+          hdiutil create -fs HFS+ -volname "OpenEdgeTrace" -srcfolder dmg_staging -ov -format UDZO OpenEdgeTrace-macOS-Intel-x86_64.dmg
       - name: Upload macOS ARM64 Asset
         uses: softprops/action-gh-release@v2
         with:
