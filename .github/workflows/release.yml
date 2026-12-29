@@ -53,7 +53,8 @@ jobs:
           printf '#!/bin/bash\nHERE="$(dirname "$(readlink -f "${0}")")"\nexec "${HERE}/usr/bin/OpenEdgeTrace" "$@"\n' > AppDir/AppRun
           chmod +x AppDir/AppRun
           TOOL="appimagetool-x86_64.AppImage"
-          wget -q -O "$TOOL" "https://github.com{TOOL}"
+          URL_PREFIX="https://github.com"
+          wget -q -O "$TOOL" "${URL_PREFIX}/releases/download/continuous/${TOOL}"
           chmod +x "$TOOL"
           ARCH=x86_64 ./"$TOOL" --appimage-extract-and-run AppDir OpenEdgeTrace-Linux-x86_64.AppImage
 
