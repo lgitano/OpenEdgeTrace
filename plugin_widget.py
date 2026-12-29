@@ -32,10 +32,14 @@ class EdgeTraceWidget(QWidget):
     def __init__(
         self,
         external_machine: MachineInterface | None = None,
+        hide_jog: bool = False,
+        vertical_viewports: bool = False,
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
         self._external_mode: bool = external_machine is not None
+        self._hide_jog: bool = hide_jog
+        self._vertical_viewports: bool = vertical_viewports
         self.machine: MachineInterface = (
             external_machine if external_machine is not None else SimulatedMachine()
         )
@@ -78,15 +82,30 @@ class EdgeTraceWidget(QWidget):
             ctrl_panel.addWidget(hw_box)
 
         # --- Manual Jog ---
-        jog_box = QGroupBox("Manual Jog (Hold)")
-        jog_layout = QHBoxLayout(jog_box)
-        self.jog_pad = JogPadWidget()
-        self.jog_pad.jogPressed.connect(self._start_manual_jog)
-        self.jog_pad.jogReleased.connect(self._stop_manual_jog)
-        self.jog_pad.homeClicked.connect(self._home_machine)
-        self.jog_pad.unlockClicked.connect(lambda: self._raw_cmd("$X"))
-        jog_layout.addWidget(self.jog_pad)
-        ctrl_panel.addWidget(jog_box)
+         # --- Camera selector when machine connection is shared by host ---
+        if self._external_mode:
+            cam_box = QGroupBox("Optical Camera")
+            cam_form = QFormLayout(cam_box)
+            self.cam_combo = QComboBox()
+            for dev_idx, label in list_available_cameras():
+                self.cam_combo.addItem(label, dev_idx)
+            btn_cam = QPushButton("Open Camera")
+            btn_cam.clicked.connect(self._open_external_camera)
+            cam_form.addRow("Camera:", self.cam_combo)
+            cam_form.addRow(btn_cam)
+            ctrl_panel.addWidget(cam_box)
+
+        # --- Manual Jog (hidden when host already provides a jog pad) ---
+        if not self._hide_jog:
+            jog_box = QGroupBox("Manual Jog (Hold)")
+            jog_layout = QHBoxLayout(jog_box)
+            self.jog_pad = JogPadWidget()
+            self.jog_pad.jogPressed.connect(self._start_manual_jog)
+            self.jog_pad.jogReleased.connect(self._stop_manual_jog)
+            self.jog_pad.homeClicked.connect(self._home_machine)
+            self.jog_pad.unlockClicked.connect(lambda: self._raw_cmd("$X"))
+            jog_layout.addWidget(self.jog_pad)
+            ctrl_panel.addWidget(jog_box)
 
         # --- Vision & Servo ---
         sliders_box = QGroupBox("Vision && Servo Controls")
@@ -159,13 +178,23 @@ class EdgeTraceWidget(QWidget):
         ctrl_panel.addWidget(scan_box)
         ctrl_panel.addStretch()
 
-        right_splitter = QSplitter(Qt.Horizontal)
+        orientation = Qt.Vertical if self._vertical_viewports else Qt.Horizontal
+        right_splitter = QSplitter(orientation)
         self.viewport = CameraViewport()
         self.preview_widget = PathPreviewWidget()
         right_splitter.addWidget(self.viewport)
         right_splitter.addWidget(self.preview_widget)
-        right_splitter.setSizes([600, 380])
+        if self._vertical_viewports:
+            right_splitter.setSizes([380, 320])
+        else:
+            right_splitter.setSizes([600, 380])
+
         main_layout.addWidget(right_splitter, 3)
+
+    def _open_external_camera(self) -> None:
+        if hasattr(self.machine, "set_camera"):
+            self.machine.set_camera(int(self.cam_combo.currentData()))
+
 
     def _switch_standalone_backend(self) -> None:
         self.toggle_run(False)
