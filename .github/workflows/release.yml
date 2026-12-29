@@ -16,20 +16,16 @@ jobs:
         include:
           - os: ubuntu-22.04
             python: '3.10'
-            artifact_name: OpenEdgeTrace-Linux-x86_64
-            archive_type: tar
+            platform_id: linux
           - os: windows-latest
             python: '3.11'
-            artifact_name: OpenEdgeTrace-Windows-x64
-            archive_type: zip
+            platform_id: windows
           - os: macos-15-intel
             python: '3.11'
-            artifact_name: OpenEdgeTrace-macOS-Intel-x86_64
-            archive_type: zip
+            platform_id: macos-intel
           - os: macos-latest
             python: '3.11'
-            artifact_name: OpenEdgeTrace-macOS-AppleSilicon-arm64
-            archive_type: zip
+            platform_id: macos-arm64
 
     runs-on: ${{ matrix.os }}
 
@@ -43,33 +39,114 @@ jobs:
           python-version: ${{ matrix.python }}
 
       - name: Install Linux system libraries for Qt6 & OpenCV
-        if: runner.os == 'Linux'
+        if: matrix.platform_id == 'linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libgl1 libegl1 libxkbcommon-x11-0 libxcb-cursor0
+          sudo apt-get install -y libgl1 libegl1 libxkbcommon-x11-0 libxcb-cursor0 fuse libfuse2 wget dpkg-dev
 
       - name: Install Python dependencies & PyInstaller
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt pyinstaller pillow
 
-      - name: Build standalone binary with PyInstaller
-        run: pyinstaller --noconfirm --clean --windowed --icon=icon.ico --name OpenEdgeTrace --hidden-import=serial.tools.list_ports main.py
-
-      - name: Package Linux archive
-        if: matrix.archive_type == 'tar'
+      - name: Build Linux AppImage
+        if: matrix.platform_id == 'linux'
         run: |
-          tar -czvf ${{ matrix.artifact_name }}.tar.gz -C dist OpenEdgeTrace
+          pyinstaller --noconfirm --clean --onedir --windowed --icon=icon.png --add-data "icon.png:." --collect-all cv2 --name OpenEdgeTrace --hidden-import=serial.tools.list_ports main.py
+          mkdir -p AppDir/usr/bin AppDir/usr/share/icons/hicolor/256x256/apps
+          cp -r dist/OpenEdgeTrace/* AppDir/usr/bin/
+          cp icon.png AppDir/OpenEdgeTrace.png
+          cp icon.png AppDir/usr/share/icons/hicolor/256x256/apps/OpenEdgeTrace.png
+          cat << 'EOF' > AppDir/OpenEdgeTrace.desktop
+          [Desktop Entry]
+          Name=OpenEdgeTrace
+          Exec=OpenEdgeTrace
+          Icon=OpenEdgeTrace
+          Type=Application
+          Categories=Graphics;Engineering;
+          EOF
+          cat << 'EOF' > AppDir/AppRun
+          #!/bin/bash
+          HERE="$(dirname "$(readlink -f "${0}")")"
+          exec "${HERE}/usr/bin/OpenEdgeTrace" "$@"
+          EOF
+          chmod +x AppDir/AppRun
+          wget -q https://github.com
+          chmod +x appimagetool-x86_64.AppImage
+          ARCH=x86_64 ./appimagetool-x86_64.AppImage --appimage-extract-and-run AppDir OpenEdgeTrace-Linux-x86_64.AppImage
 
-      - name: Package Windows / macOS archive
-        if: matrix.archive_type == 'zip'
+      - name: Build Universal Debian Package (.deb for amd64 / arm64 / armhf)
+        if: matrix.platform_id == 'linux'
+        run: |
+          PKG_DIR="open-edge-trace_1.0.0_all"
+          mkdir -p "${PKG_DIR}/DEBIAN"
+          mkdir -p "${PKG_DIR}/opt/open-edge-trace/bridges"
+          mkdir -p "${PKG_DIR}/usr/bin"
+          mkdir -p "${PKG_DIR}/usr/share/applications"
+          mkdir -p "${PKG_DIR}/usr/share/icons/hicolor/256x256/apps"
+
+          cp *.py icon.png "${PKG_DIR}/opt/open-edge-trace/"
+          cp bridges/* "${PKG_DIR}/opt/open-edge-trace/bridges/"
+          cp icon.png "${PKG_DIR}/usr/share/icons/hicolor/256x256/apps/open-edge-trace.png"
+
+          cat << 'EOF' > "${PKG_DIR}/usr/bin/open-edge-trace"
+          #!/bin/bash
+          exec python3 /opt/open-edge-trace/main.py "$@"
+          EOF
+          chmod 755 "${PKG_DIR}/usr/bin/open-edge-trace"
+
+          cat << 'EOF' > "${PKG_DIR}/usr/share/applications/open-edge-trace.desktop"
+          [Desktop Entry]
+          Name=OpenEdgeTrace
+          Comment=Optical template scanner and closed-loop edge follower
+          Exec=open-edge-trace
+          Icon=open-edge-trace
+          Terminal=false
+          Type=Application
+          Categories=Graphics;Engineering;
+          EOF
+
+          cat << 'EOF' > "${PKG_DIR}/DEBIAN/control"
+          Package: open-edge-trace
+          Version: 1.0.0
+          Section: electronics
+          Priority: optional
+          Architecture: all
+          Maintainer: lgitano <lgitano@https://github.com>
+          Depends: python3 (>= 3.10), python3-opencv, python3-numpy, python3-serial, python3-pyside6.qtwidgets | python3-pip
+          Description: Optical template scanner and closed-loop edge follower for CNC & laser
+           Cross-platform optical contour tracer for LinuxCNC, GRBL, Marlin,
+           Klipper, and Mach3/Mach4/UCCNC with automatic calibration and DXF/SVG export.
+          EOF
+
+          dpkg-deb --build "${PKG_DIR}"
+      - name: Build Windows Onefile Executable
+        if: matrix.platform_id == 'windows'
         shell: pwsh
         run: |
-          Compress-Archive -Path dist/OpenEdgeTrace* -DestinationPath ${{ matrix.artifact_name }}.zip
+          pyinstaller --noconfirm --clean --onefile --windowed --icon=icon.ico --add-data "icon.png;." --collect-all cv2 --name OpenEdgeTrace --hidden-import=serial.tools.list_ports main.py
+          Compress-Archive -Path dist/OpenEdgeTrace.exe -DestinationPath OpenEdgeTrace-Windows-x64.zip
+
+      - name: Build macOS DMG
+        if: startsWith(matrix.platform_id, 'macos')
+        run: |
+          pyinstaller --noconfirm --clean --windowed --icon=icon.ico --add-data "icon.png:." --collect-all cv2 --name OpenEdgeTrace --hidden-import=serial.tools.list_ports main.py
+          mkdir -p dmg_staging
+          cp -r dist/OpenEdgeTrace.app dmg_staging/
+          ln -s /Applications dmg_staging/Applications
+          if [ "${{ matrix.platform_id }}" == "macos-intel" ]; then
+            DMG_NAME="OpenEdgeTrace-macOS-Intel-x86_64.dmg"
+          else
+            DMG_NAME="OpenEdgeTrace-macOS-AppleSilicon-arm64.dmg"
+          fi
+          hdiutil create -volname "OpenEdgeTrace" -srcfolder dmg_staging -ov -format UDZO "$DMG_NAME"
 
       - name: Upload Release Assets
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            ${{ matrix.artifact_name }}.tar.gz
-            ${{ matrix.artifact_name }}.zip
+            OpenEdgeTrace-Linux-x86_64.AppImage
+            open-edge-trace_1.0.0_all.deb
+            OpenEdgeTrace-Windows-x64.zip
+            OpenEdgeTrace-macOS-*.dmg
+
