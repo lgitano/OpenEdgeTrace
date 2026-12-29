@@ -29,6 +29,8 @@ jobs:
   build-linux:
     if: github.event_name == 'push' || github.event.inputs.target_os == 'all' || github.event.inputs.target_os == 'linux'
     runs-on: ubuntu-22.04
+        env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -54,10 +56,11 @@ jobs:
           chmod +x AppDir/AppRun
           TOOL="appimagetool-x86_64.AppImage"
           URL_PREFIX="https://github.com"
-          REPO_OWNER="AppImage"
-          REPO_NAME="AppImageKit"
-          wget -q -O "$TOOL" "https://github.com{REPO_OWNER}/${REPO_NAME}/releases/download/continuous/${TOOL}"
+          gh release download continuous --repo AppImage/AppImageKit --pattern "appimagetool-x86_64.AppImage"
 
+          chmod +x AppDir/AppRun
+          TOOL="appimagetool-x86_64.AppImage"
+          gh release download continuous --repo AppImage/AppImageKit --pattern "$TOOL"
           chmod +x "$TOOL"
           ARCH=x86_64 ./"$TOOL" --appimage-extract-and-run AppDir OpenEdgeTrace-Linux-x86_64.AppImage
 
@@ -97,6 +100,7 @@ jobs:
           pyinstaller --noconfirm --clean --onefile --windowed --icon=icon.ico --add-data "icon.png;." --collect-all cv2 --name OpenEdgeTrace --hidden-import=serial.tools.list_ports main.py
           Compress-Archive -Path dist/OpenEdgeTrace.exe -DestinationPath OpenEdgeTrace-Windows-x64.zip
       - name: Upload Windows Asset
+        env: GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.event.inputs.release_tag || github.ref_name }}
