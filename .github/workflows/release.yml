@@ -29,8 +29,8 @@ jobs:
   build-linux:
     if: github.event_name == 'push' || github.event.inputs.target_os == 'all' || github.event.inputs.target_os == 'linux'
     runs-on: ubuntu-22.04
-      env:
-      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    env:
+    GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
