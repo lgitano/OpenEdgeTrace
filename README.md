@@ -46,15 +46,15 @@ An open-source, cross-platform **optical template scanner and closed-loop edge f
 - [x] Embeddable `EdgeTraceWidget` plugin for OpenBurn ([https://github.com](https://github.com/lgitano/OpenBurn))
 
 ### v1.1.0 — High-Precision Tracking
-- [ ] **Dual-Ball Look-Ahead Overlay**: Separate inner centering ring and outer look-ahead target marker for clearer visual feedback and predictive curve steering
-- [ ] **True-Edge Coordinate Correction**: Compensate residual pixel offset between the crosshair and the detected boundary during high-speed cornering
-- [ ] **Configurable Export Simplification**: Adjustable tolerance slider plus optional Bezier/spline curve fitting for exported vectors
+- [x] **Dual-Ball Look-Ahead Overlay**: Separate inner centering ring and outer look-ahead target marker for clearer visual feedback and predictive curve steering
+- [x] **True-Edge Coordinate Correction**: Compensate residual pixel offset between the crosshair and the detected boundary during high-speed cornering
+- [x] **Configurable Export Simplification**: Adjustable tolerance slider plus optional Bezier/spline curve fitting for exported vectors
 
 ### v1.2.0 — Sub-Pixel & Host Integration
 - [ ] **Sub-Pixel Edge Interpolation**: Measure grayscale gradient transitions across the inner tracking zone to achieve sub-pixel boundary accuracy
 - [ ] **Lens Distortion Calibration**: Optional chessboard calibration profile for wide-angle USB microscopes
 - [ ] **Native QtVCP / QtDragon Tab**: Direct panel integration inside LinuxCNC screen layouts
-- [ ] **Configurable Export Simplification Tolerance** & Bezier/Spline fitting
+- [ ] **cad_fit.py**: Interactive CAD Reconstruction Dialog with Live Preview)
 
 ---
 
