@@ -95,16 +95,21 @@ python3 main.py
 
 ```text
 OpenEdgeTrace/
-├── main.py               # Application entry point
-├── ui.py                 # Main PySide6 window and control loop
-├── widgets.py            # Camera viewport, live 2D path preview, jog pad, slider rows
-├── tracker.py            # OpenCV thresholding, look-ahead circle, corner deceleration
-├── calibration.py        # 2-axis dot calibration state machine & JSON persistence
-├── export.py             # Ramer-Douglas-Peucker simplification + DXF/SVG writers
-├── camera_utils.py       # V4L2 video capture device enumeration
-├── machine.py            # Abstract MachineInterface & desktop physics simulator
-├── machine_linuxcnc.py   # Native LinuxCNC 2.9/2.10 NML adapter
-└── machine_grbl.py       # GRBL 1.1+ / FluidNC USB Serial & TCP/Ethernet adapter
+|-- main.py                  # Application entry point
+|-- ui.py                    # Dockable PySide6 main window & control loop
+|-- plugin_widget.py         # Embeddable EdgeTraceWidget for host apps (OpenBurn)
+|-- widgets.py               # Zoomable camera/path views, jog pad, slider rows
+|-- tracker.py               # OpenCV thresholding, look-ahead circle, corner deceleration
+|-- calibration.py           # 2-axis dot calibration state machine & JSON persistence
+|-- export.py                # Ramer-Douglas-Peucker simplification + DXF/SVG writers
+|-- camera_utils.py          # Cross-platform camera discovery (Linux/Windows/macOS)
+|-- machine.py               # Abstract MachineInterface & desktop physics simulator
+|-- machine_linuxcnc.py      # Native LinuxCNC 2.9/2.10 NML adapter
+|-- machine_linuxcnc_net.py  # Remote LinuxCNC TCP adapter (linuxcncrsh port 5007)
+|-- machine_grbl.py          # GRBL 1.1+ / FluidNC USB Serial & TCP/Ethernet adapter
+|-- machine_network.py       # Marlin (Serial), Klipper (Moonraker) & UDP Bridge adapters
+`-- bridges/                 # Companion UDP scripts for Mach4 (Lua) & UCCNC (C#)
+
 ```
 
 ---
