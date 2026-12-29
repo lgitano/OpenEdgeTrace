@@ -30,7 +30,7 @@ jobs:
     if: github.event_name == 'push' || github.event.inputs.target_os == 'all' || github.event.inputs.target_os == 'linux'
     runs-on: ubuntu-22.04
     env:
-    GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -39,7 +39,7 @@ jobs:
       - name: Install system deps
         run: |
           sudo apt-get update
-          sudo apt-get install -y libgl1 libegl1 libxkbcommon-x11-0 libxcb-cursor0 fuse libfuse2 wget dpkg-dev
+          sudo apt-get install -y libgl1 libegl1 libxkbcommon-x11-0 libxcb-cursor0 fuse libfuse2 dpkg-dev
       - name: Install Python deps
         run: |
           python -m pip install --upgrade pip
@@ -53,11 +53,6 @@ jobs:
           cp icon.png AppDir/usr/share/icons/hicolor/256x256/apps/OpenEdgeTrace.png
           printf "[Desktop Entry]\nName=OpenEdgeTrace\nExec=OpenEdgeTrace\nIcon=OpenEdgeTrace\nType=Application\nCategories=Graphics;Engineering;\n" > AppDir/OpenEdgeTrace.desktop
           printf '#!/bin/bash\nHERE="$(dirname "$(readlink -f "${0}")")"\nexec "${HERE}/usr/bin/OpenEdgeTrace" "$@"\n' > AppDir/AppRun
-          chmod +x AppDir/AppRun
-          TOOL="appimagetool-x86_64.AppImage"
-          URL_PREFIX="https://github.com"
-          gh release download continuous --repo AppImage/AppImageKit --pattern "appimagetool-x86_64.AppImage"
-
           chmod +x AppDir/AppRun
           TOOL="appimagetool-x86_64.AppImage"
           gh release download continuous --repo AppImage/AppImageKit --pattern "$TOOL"
@@ -100,12 +95,11 @@ jobs:
           pyinstaller --noconfirm --clean --onefile --windowed --icon=icon.ico --add-data "icon.png;." --collect-all cv2 --name OpenEdgeTrace --hidden-import=serial.tools.list_ports main.py
           Compress-Archive -Path dist/OpenEdgeTrace.exe -DestinationPath OpenEdgeTrace-Windows-x64.zip
       - name: Upload Windows Asset
-        env: 
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.event.inputs.release_tag || github.ref_name }}
           files: OpenEdgeTrace-Windows-x64.zip
+
   build-macos-intel:
     if: github.event_name == 'push' || github.event.inputs.target_os == 'all' || github.event.inputs.target_os == 'macos'
     runs-on: macos-15-intel
@@ -155,4 +149,3 @@ jobs:
         with:
           tag_name: ${{ github.event.inputs.release_tag || github.ref_name }}
           files: OpenEdgeTrace-macOS-AppleSilicon-arm64.dmg
-
