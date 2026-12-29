@@ -12,7 +12,7 @@ from PySide6.QtGui import QCloseEvent, QIcon
 from PySide6.QtWidgets import (
     QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QPushButton,
     QLabel, QComboBox, QCheckBox, QGroupBox, QFormLayout,
-    QFileDialog, QMessageBox, QDockWidget, QScrollArea,
+    QFileDialog, QMessageBox, QDockWidget, QScrollArea, QDoubleSpinBox
 )
 from machine import MachineInterface, SimulatedMachine
 from machine_linuxcnc import LinuxCNCMachine
@@ -30,7 +30,7 @@ class MainWindow(QMainWindow):
 
     def __init__(self) -> None:
         super().__init__()
-        self.setWindowTitle("OpenEdgeTrace v1.0.0")
+        self.setWindowTitle("OpenEdgeTrace v1.1.0")
         self.resize(1240, 780)
         self.setDockNestingEnabled(True)
 
@@ -150,11 +150,37 @@ class MainWindow(QMainWindow):
         cal_layout.addWidget(self.lbl_calib)
         ctrl_panel.addWidget(cal_box)
 
-        # Scanning, Export & View Reset
+         # Scanning, Export & View Reset
         scan_box = QGroupBox("Edge Scanning && Export")
         scan_layout = QVBoxLayout(scan_box)
-        self.chk_autostop = QCheckBox("Auto-Stop at Closed Loop")
+
+        opt_row = QHBoxLayout()
+        self.chk_autostop = QCheckBox("Auto-Stop Loop")
         self.chk_autostop.setChecked(True)
+        self.chk_true_edge = QCheckBox("True-Edge Corr.")
+        self.chk_true_edge.setChecked(True)
+        self.chk_true_edge.setToolTip(
+            "Compensate residual pixel offset between crosshair and inner green edge ball"
+        )
+        opt_row.addWidget(self.chk_autostop)
+        opt_row.addWidget(self.chk_true_edge)
+
+        tol_row = QHBoxLayout()
+        tol_row.addWidget(QLabel("Simplify Tol:"))
+        self.spin_tol = QDoubleSpinBox()
+        self.spin_tol.setRange(0.01, 1.00)
+        self.spin_tol.setSingleStep(0.01)
+        self.spin_tol.setDecimals(2)
+        self.spin_tol.setSuffix(" mm")
+        self.spin_tol.setValue(0.05)
+        tol_row.addWidget(self.spin_tol)
+        self.chk_bezier = QCheckBox("Bezier Fit")
+        self.chk_bezier.setChecked(True)
+        self.chk_bezier.setToolTip(
+            "Fit smooth cubic Bezier curves while preserving sharp corners"
+        )
+        tol_row.addWidget(self.chk_bezier)
+
         self.btn_run = QPushButton("Start Edge Following")
         self.btn_run.setCheckable(True)
         self.btn_run.clicked.connect(self.toggle_run)
@@ -176,17 +202,22 @@ class MainWindow(QMainWindow):
         row_meta.addWidget(btn_about)
 
         self.lbl_status = QLabel("Status: Idle\nPos: X=0.00 Y=0.00\nPoints: 0")
-        scan_layout.addWidget(self.chk_autostop)
+        scan_layout.addLayout(opt_row)
+        scan_layout.addLayout(tol_row)
         scan_layout.addWidget(self.btn_run)
         scan_layout.addLayout(row_actions)
         scan_layout.addLayout(row_meta)
         scan_layout.addWidget(self.lbl_status)
+        ctrl_panel.addWidget(scan_box)
         ctrl_panel.addWidget(scan_box)
         ctrl_panel.addStretch()
 
         self.dock_controls = QDockWidget("Controls", self)
         self.dock_controls.setObjectName("DockControls")
         self.dock_controls.setWidget(scroll)
+
+        # --- Dock 2: Camera View ---
+
 
         # --- Dock 2: Camera View ---
         self.viewport = CameraViewport()
@@ -317,12 +348,16 @@ class MainWindow(QMainWindow):
             filepath += ".svg" if "SVG" in selected_filter else ".dxf"
 
         try:
-            count = export_contour(filepath, self.recorded_points, tolerance_mm=0.05)
+            count = export_contour(
+                filepath,
+                self.recorded_points,
+                tolerance_mm=self.spin_tol.value(),
+                smooth_curves=self.chk_bezier.isChecked(),
+            )
             self._unsaved_changes = False
             QMessageBox.information(
                 self, "Export Complete", f"Saved {count} vertices to:\n{filepath}"
             )
-
         except Exception as exc:
             QMessageBox.critical(self, "Export Error", str(exc))
 
@@ -330,7 +365,7 @@ class MainWindow(QMainWindow):
         QMessageBox.information(
             self,
             "About OpenEdgeTrace",
-            "<h3>OpenEdgeTrace v1.0.0</h3>"
+            "<h3>OpenEdgeTrace v1.1.0</h3>"
             "<p>Open-source optical template scanner and closed-loop edge follower "
             "for CNC routers and laser engravers.</p>"
             "<p><b>Dockable UI:</b> Drag any panel title bar to rearrange views freely.</p>",
@@ -368,7 +403,9 @@ class MainWindow(QMainWindow):
         vx_cal, vy_cal, dot_pt = self.calibrator.step(mask, pos)
         self.lbl_calib.setText(f"Calib: {self.calibrator.status_msg}")
 
-        target_pt = None
+        inner_pt = None
+        outer_pt = None
+        edge_offset_px = (0.0, 0.0)
         found = False
 
         if cal_active:
@@ -380,7 +417,9 @@ class MainWindow(QMainWindow):
                 self._manual_jog_vec[1] * jog_speed,
             )
         else:
-            vx_cam, vy_cam, target_pt, found = self.tracker.compute_tracking_vector(mask)
+            vx_cam, vy_cam, inner_pt, outer_pt, edge_offset_px, found = (
+                self.tracker.compute_tracking_vector(mask)
+            )
             if self.running:
                 if found:
                     v_mach = self.calibrator.cam_to_machine @ np.array([vx_cam, vy_cam])
@@ -388,7 +427,7 @@ class MainWindow(QMainWindow):
                     self.machine.jog_velocity(
                         vx_out * feed_mm_s * gain, vy_out * feed_mm_s * gain
                     )
-                    self._record_point(pos)
+                    self._record_point(pos, edge_offset_px)
                 else:
                     self.toggle_run(False)
                     self.btn_run.setChecked(False)
@@ -413,27 +452,43 @@ class MainWindow(QMainWindow):
         )
 
         self.viewport.update_frame(
-            frame, mask, self.view_combo.currentText(),
-            self.tracker.lookahead_r, target_pt, dot_pt,
+            frame,
+            mask,
+            self.view_combo.currentText(),
+            self.tracker.lookahead_r,
+            inner_pt,
+            outer_pt,
+            dot_pt,
         )
         self.preview_widget.update_path(self.recorded_points)
 
-    def _record_point(self, pos: tuple[float, float]) -> None:
+    def _record_point(
+        self, pos: tuple[float, float], edge_offset_px: tuple[float, float] = (0.0, 0.0)
+    ) -> None:
+        rec_pos = pos
+        if self.chk_true_edge.isChecked():
+            offset_mm_cam = np.array(edge_offset_px, dtype=float) * self.calibrator.mm_per_px
+            offset_mm_mach = self.calibrator.cam_to_machine @ offset_mm_cam
+            rec_pos = (
+                pos[0] + float(offset_mm_mach[0]),
+                pos[1] + float(offset_mm_mach[1]),
+            )
+
         if not self.recorded_points:
-            self.recorded_points.append(pos)
+            self.recorded_points.append(rec_pos)
             self._unsaved_changes = True
             return
 
         last_x, last_y = self.recorded_points[-1]
-        cur_x, cur_y = pos
+        cur_x, cur_y = rec_pos
         step_dist = float(np.hypot(cur_x - last_x, cur_y - last_y))
-        if step_dist > 0.2:
-            self.recorded_points.append(pos)
+        if step_dist > 0.15:
+            self.recorded_points.append(rec_pos)
             self._unsaved_changes = True
             self._travel_dist_mm += step_dist
             if self.chk_autostop.isChecked() and self._travel_dist_mm > 5.0:
                 start_x, start_y = next(iter(self.recorded_points))
-                if np.hypot(cur_x - start_x, cur_y - start_y) < 0.5:
+                if np.hypot(cur_x - start_x, cur_y - start_y) < 0.45:
                     self.recorded_points.append((start_x, start_y))
                     self.toggle_run(False)
                     self.btn_run.setChecked(False)

@@ -2,6 +2,13 @@
 
 All notable changes to **OpenEdgeTrace** are documented in this file.
 
+## - 2026-12-29
+
+### Added
+- **Dual-Ball Look-Ahead Overlay (`tracker.py`, `widgets.py`, `plugin_widget.py`)**: Inner green edge-lock indicator paired with outer blue look-ahead target marker for predictive curve steering.
+- **True-Edge Coordinate Correction (`ui.py`, `plugin_widget.py`)**: Compensates residual pixel offset between the optical crosshair and the true detected edge during fast cornering.
+- **Corner-Preserving Denoising & Configurable Export (`export.py`, `ui.py`)**: Adjustable Ramer-Douglas-Peucker simplification tolerance (`0.01–1.00 mm`) and optional corner-preserving cubic Bezier curve fitting for SVG exports.
+
 ## - 2026-12-28
 
 ### Added

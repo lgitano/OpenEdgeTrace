@@ -158,7 +158,8 @@ class CameraViewport(ZoomableGraphicsView):
         mask: np.ndarray,
         view_mode: str,
         lookahead_r: int,
-        target_pt: tuple[int, int] | None,
+        inner_pt: tuple[int, int] | None,
+        outer_pt: tuple[int, int] | None,
         dot_pt: tuple[float, float] | None,
     ) -> None:
         if view_mode == "Original":
@@ -172,14 +173,29 @@ class CameraViewport(ZoomableGraphicsView):
 
         h, w, _ = vis.shape
         cx, cy = w // 2, h // 2
+        inner_r = max(12, int(lookahead_r * 0.45))
 
+        # Outer look-ahead circle & inner centering zone
         cv2.circle(vis, (cx, cy), lookahead_r, (0, 200, 255), 1)
-        cv2.line(vis, (cx - 12, cy), (cx + 12, cy), (0, 255, 0), 1)
-        cv2.line(vis, (cx, cy - 12), (cx, cy + 12), (0, 255, 0), 1)
+        cv2.circle(vis, (cx, cy), inner_r, (0, 180, 90), 1)
 
-        if target_pt is not None:
-            cv2.line(vis, (cx, cy), target_pt, (0, 0, 255), 2)
-            cv2.circle(vis, target_pt, 5, (0, 0, 255), -1)
+        # Center crosshair
+        cv2.line(vis, (cx - 10, cy), (cx + 10, cy), (220, 220, 220), 1)
+        cv2.line(vis, (cx, cy - 10), (cx, cy + 10), (220, 220, 220), 1)
+
+        # Dual-ball overlay: Green (inner edge lock) -> Blue (outer look-ahead)
+        if inner_pt is not None and outer_pt is not None:
+            cv2.line(vis, inner_pt, outer_pt, (0, 220, 255), 2)
+        elif outer_pt is not None:
+            cv2.line(vis, (cx, cy), outer_pt, (0, 220, 255), 2)
+
+        if inner_pt is not None:
+            cv2.circle(vis, inner_pt, 6, (0, 255, 80), -1)
+            cv2.circle(vis, inner_pt, 7, (0, 80, 20), 1)
+
+        if outer_pt is not None:
+            cv2.circle(vis, outer_pt, 6, (255, 130, 0), -1)
+            cv2.circle(vis, outer_pt, 7, (80, 30, 0), 1)
 
         if dot_pt is not None:
             dx, dy = int(round(dot_pt[0])), int(round(dot_pt[1]))

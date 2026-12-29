@@ -1,10 +1,10 @@
 """
-Embeddable Qt6 plugin widget for OpenEdgeTrace.
+Embeddable Qt6 plugin widget for OpenEdgeTrace (v1.1.0).
 
 Allows host applications such as OpenBurn or LinuxCNC QtVCP/QtDragon to embed
 the optical edge-following interface directly, share an existing machine
-connection via `MachineInterface`, and receive traced contours through the
-`contourReady` signal.
+connection via `MachineInterface`, and receive high-precision traced contours
+through the `contourReady` signal.
 """
 
 import numpy as np
@@ -16,15 +16,18 @@ from PySide6.QtWidgets import (
 )
 from machine import MachineInterface, SimulatedMachine
 from machine_linuxcnc import LinuxCNCMachine
+from machine_linuxcnc_net import LinuxCNCNetworkMachine
 from machine_grbl import GRBLMachine, list_serial_ports
-from camera_utils import list_available_cameras, open_camera_capture
+from machine_network import MarlinMachine, KlipperMachine, UdpBridgeMachine
+from camera_utils import list_available_cameras
 from tracker import EdgeTracker
 from calibration import CameraCalibrator, CalibState
 from export import simplify_contour
 from widgets import CameraViewport, PathPreviewWidget, SliderSpinRow, JogPadWidget
 
+
 class EdgeTraceWidget(QWidget):
-    """Reusable QWidget encapsulating the OpenEdgeTrace vision and control UI."""
+    """Reusable QWidget encapsulating the OpenEdgeTrace v1.1.0 vision & control UI."""
 
     # Emits (simplified_points_mm: list[tuple[float, float]], is_closed: bool)
     contourReady = Signal(list, bool)
@@ -32,14 +35,10 @@ class EdgeTraceWidget(QWidget):
     def __init__(
         self,
         external_machine: MachineInterface | None = None,
-        hide_jog: bool = False,
-        vertical_viewports: bool = False,
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
         self._external_mode: bool = external_machine is not None
-        self._hide_jog: bool = hide_jog
-        self._vertical_viewports: bool = vertical_viewports
         self.machine: MachineInterface = (
             external_machine if external_machine is not None else SimulatedMachine()
         )
@@ -56,6 +55,7 @@ class EdgeTraceWidget(QWidget):
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.update_loop)
         self.timer.start(int(self.dt * 1000))
+
     def _build_ui(self) -> None:
         main_layout = QHBoxLayout(self)
         ctrl_panel = QVBoxLayout()
@@ -66,7 +66,15 @@ class EdgeTraceWidget(QWidget):
             hw_box = QGroupBox("Machine && Camera")
             hw_form = QFormLayout(hw_box)
             self.backend_combo = QComboBox()
-            self.backend_combo.addItems(["Simulator", "LinuxCNC (Live)", "GRBL"])
+            self.backend_combo.addItems([
+                "Simulator",
+                "LinuxCNC (Local)",
+                "LinuxCNC (TCP :5007)",
+                "GRBL (Serial / TCP)",
+                "Marlin (Serial)",
+                "Klipper (Moonraker)",
+                "Mach3 / Mach4 / UCCNC (UDP)",
+            ])
             self.port_combo = QComboBox()
             self.port_combo.setEditable(True)
             self.port_combo.addItems(list_serial_ports())
@@ -82,30 +90,15 @@ class EdgeTraceWidget(QWidget):
             ctrl_panel.addWidget(hw_box)
 
         # --- Manual Jog ---
-         # --- Camera selector when machine connection is shared by host ---
-        if self._external_mode:
-            cam_box = QGroupBox("Optical Camera")
-            cam_form = QFormLayout(cam_box)
-            self.cam_combo = QComboBox()
-            for dev_idx, label in list_available_cameras():
-                self.cam_combo.addItem(label, dev_idx)
-            btn_cam = QPushButton("Open Camera")
-            btn_cam.clicked.connect(self._open_external_camera)
-            cam_form.addRow("Camera:", self.cam_combo)
-            cam_form.addRow(btn_cam)
-            ctrl_panel.addWidget(cam_box)
-
-        # --- Manual Jog (hidden when host already provides a jog pad) ---
-        if not self._hide_jog:
-            jog_box = QGroupBox("Manual Jog (Hold)")
-            jog_layout = QHBoxLayout(jog_box)
-            self.jog_pad = JogPadWidget()
-            self.jog_pad.jogPressed.connect(self._start_manual_jog)
-            self.jog_pad.jogReleased.connect(self._stop_manual_jog)
-            self.jog_pad.homeClicked.connect(self._home_machine)
-            self.jog_pad.unlockClicked.connect(lambda: self._raw_cmd("$X"))
-            jog_layout.addWidget(self.jog_pad)
-            ctrl_panel.addWidget(jog_box)
+        jog_box = QGroupBox("Manual Jog (Hold)")
+        jog_layout = QHBoxLayout(jog_box)
+        self.jog_pad = JogPadWidget()
+        self.jog_pad.jogPressed.connect(self._start_manual_jog)
+        self.jog_pad.jogReleased.connect(self._stop_manual_jog)
+        self.jog_pad.homeClicked.connect(self._home_machine)
+        self.jog_pad.unlockClicked.connect(lambda: self._raw_cmd("$X"))
+        jog_layout.addWidget(self.jog_pad)
+        ctrl_panel.addWidget(jog_box)
 
         # --- Vision & Servo ---
         sliders_box = QGroupBox("Vision && Servo Controls")
@@ -156,8 +149,25 @@ class EdgeTraceWidget(QWidget):
         # --- Trace & Send to Host ---
         scan_box = QGroupBox("Edge Tracing")
         scan_layout = QVBoxLayout(scan_box)
-        self.chk_autostop = QCheckBox("Auto-Stop at Closed Loop")
+
+        opt_row = QHBoxLayout()
+        self.chk_autostop = QCheckBox("Auto-Stop Loop")
         self.chk_autostop.setChecked(True)
+        self.chk_true_edge = QCheckBox("True-Edge Corr.")
+        self.chk_true_edge.setChecked(True)
+        opt_row.addWidget(self.chk_autostop)
+        opt_row.addWidget(self.chk_true_edge)
+
+        tol_row = QHBoxLayout()
+        tol_row.addWidget(QLabel("Simplify Tol:"))
+        self.spin_tol = QDoubleSpinBox()
+        self.spin_tol.setRange(0.01, 1.00)
+        self.spin_tol.setSingleStep(0.01)
+        self.spin_tol.setDecimals(2)
+        self.spin_tol.setSuffix(" mm")
+        self.spin_tol.setValue(0.05)
+        tol_row.addWidget(self.spin_tol)
+
         self.btn_run = QPushButton("Start Edge Following")
         self.btn_run.setCheckable(True)
         self.btn_run.clicked.connect(self.toggle_run)
@@ -171,31 +181,21 @@ class EdgeTraceWidget(QWidget):
         act_row.addWidget(btn_send)
 
         self.lbl_status = QLabel("Status: Idle\nPos: X=0.00 Y=0.00\nPoints: 0")
-        scan_layout.addWidget(self.chk_autostop)
+        scan_layout.addLayout(opt_row)
+        scan_layout.addLayout(tol_row)
         scan_layout.addWidget(self.btn_run)
         scan_layout.addLayout(act_row)
         scan_layout.addWidget(self.lbl_status)
         ctrl_panel.addWidget(scan_box)
         ctrl_panel.addStretch()
 
-        orientation = Qt.Vertical if self._vertical_viewports else Qt.Horizontal
-        right_splitter = QSplitter(orientation)
+        right_splitter = QSplitter(Qt.Horizontal)
         self.viewport = CameraViewport()
         self.preview_widget = PathPreviewWidget()
         right_splitter.addWidget(self.viewport)
         right_splitter.addWidget(self.preview_widget)
-        if self._vertical_viewports:
-            right_splitter.setSizes([380, 320])
-        else:
-            right_splitter.setSizes([600, 380])
-
+        right_splitter.setSizes([600, 380])
         main_layout.addWidget(right_splitter, 3)
-
-    def _open_external_camera(self) -> None:
-        if hasattr(self.machine, "set_camera"):
-            self.machine.set_camera(int(self.cam_combo.currentData()))
-
-
     def _switch_standalone_backend(self) -> None:
         self.toggle_run(False)
         self.btn_run.setChecked(False)
@@ -207,10 +207,19 @@ class EdgeTraceWidget(QWidget):
             return
         try:
             cam_idx = int(self.cam_combo.currentData())
-            if choice == "LinuxCNC (Live)":
+            target = self.port_combo.currentText().strip()
+            if choice == "LinuxCNC (Local)":
                 self.machine = LinuxCNCMachine(camera_index=cam_idx)
+            elif choice == "LinuxCNC (TCP :5007)":
+                self.machine = LinuxCNCNetworkMachine(target=target, camera_index=cam_idx)
+            elif choice == "GRBL (Serial / TCP)":
+                self.machine = GRBLMachine(port=target, camera_index=cam_idx)
+            elif choice == "Marlin (Serial)":
+                self.machine = MarlinMachine(port=target, camera_index=cam_idx)
+            elif choice == "Klipper (Moonraker)":
+                self.machine = KlipperMachine(base_url=target, camera_index=cam_idx)
             else:
-                self.machine = GRBLMachine(self.port_combo.currentText(), camera_index=cam_idx)
+                self.machine = UdpBridgeMachine(target=target, camera_index=cam_idx)
         except Exception as exc:
             QMessageBox.critical(self, "Connection Error", str(exc))
             self.backend_combo.setCurrentIndex(0)
@@ -248,7 +257,9 @@ class EdgeTraceWidget(QWidget):
         if len(self.recorded_points) < 2:
             QMessageBox.warning(self, "Insert Contour", "No contour recorded yet.")
             return
-        simplified, is_closed = simplify_contour(self.recorded_points, tolerance_mm=0.05)
+        simplified, is_closed = simplify_contour(
+            self.recorded_points, tolerance_mm=self.spin_tol.value()
+        )
         self.contourReady.emit(simplified, is_closed)
 
     def toggle_run(self, checked: bool) -> None:
@@ -283,26 +294,30 @@ class EdgeTraceWidget(QWidget):
         vx_cal, vy_cal, dot_pt = self.calibrator.step(mask, pos)
         self.lbl_calib.setText(f"Calib: {self.calibrator.status_msg}")
 
-        target_pt = None
+        inner_pt = None
+        outer_pt = None
+        edge_offset_px = (0.0, 0.0)
         found = False
+
         if cal_active:
             self.machine.jog_velocity(vx_cal, vy_cal)
         elif self._manual_jog_vec is not None:
             jog_speed = max(5.0, feed_mm_s * 1.5)
-            self.machine.jog_velocity(
-                self._manual_jog_vec[0] * jog_speed,
-                self._manual_jog_vec[1] * jog_speed,
-            )
+            jx, jy = self._manual_jog_vec
+            self.machine.jog_velocity(jx * jog_speed, jy * jog_speed)
         else:
-            vx_cam, vy_cam, target_pt, found = self.tracker.compute_tracking_vector(mask)
+            vx_cam, vy_cam, inner_pt, outer_pt, edge_offset_px, found = (
+                self.tracker.compute_tracking_vector(mask)
+            )
             if self.running:
                 if found:
                     v_mach = self.calibrator.cam_to_machine @ np.array([vx_cam, vy_cam])
+                    vmx, vmy = float(v_mach.item(0)), float(v_mach.item(1))
                     self.machine.jog_velocity(
-                        float(v_mach[0]) * feed_mm_s * gain,
-                        float(v_mach[1]) * feed_mm_s * gain,
+                        vmx * feed_mm_s * gain,
+                        vmy * feed_mm_s * gain,
                     )
-                    self._record_point(pos)
+                    self._record_point(pos, edge_offset_px)
                 else:
                     self.toggle_run(False)
                     self.btn_run.setChecked(False)
@@ -321,24 +336,29 @@ class EdgeTraceWidget(QWidget):
             f"Recorded Pts: {len(self.recorded_points)}"
         )
         self.viewport.update_frame(
-            frame, mask, self.view_combo.currentText(),
-            self.tracker.lookahead_r, target_pt, dot_pt,
-        )
-        self.viewport.update_frame(
             frame,
             mask,
             self.view_combo.currentText(),
             self.tracker.lookahead_r,
-            target_pt,
+            inner_pt,
+            outer_pt,
             dot_pt,
         )
         self.preview_widget.update_path(self.recorded_points)
 
-    def _record_point(self, pos: tuple[float, float]) -> None:
-        px, py = pos
+    def _record_point(
+        self, pos: tuple[float, float], edge_offset_px: tuple[float, float] = (0.0, 0.0)
+    ) -> None:
+        rx, ry = pos
+        if self.chk_true_edge.isChecked():
+            offset_mm_cam = np.array(edge_offset_px, dtype=float) * self.calibrator.mm_per_px
+            offset_mm_mach = self.calibrator.cam_to_machine @ offset_mm_cam
+            rx += float(offset_mm_mach.item(0))
+            ry += float(offset_mm_mach.item(1))
+
         corrected = (
-            px - self.spin_off_x.value(),
-            py - self.spin_off_y.value(),
+            rx - self.spin_off_x.value(),
+            ry - self.spin_off_y.value(),
         )
         if not self.recorded_points:
             self.recorded_points.append(corrected)
@@ -346,12 +366,12 @@ class EdgeTraceWidget(QWidget):
         last_x, last_y = self.recorded_points[-1]
         cur_x, cur_y = corrected
         step_dist = float(np.hypot(cur_x - last_x, cur_y - last_y))
-        if step_dist > 0.2:
+        if step_dist > 0.15:
             self.recorded_points.append(corrected)
             self._travel_dist_mm += step_dist
             if self.chk_autostop.isChecked() and self._travel_dist_mm > 5.0:
                 start_x, start_y = next(iter(self.recorded_points))
-                if np.hypot(cur_x - start_x, cur_y - start_y) < 0.5:
+                if np.hypot(cur_x - start_x, cur_y - start_y) < 0.45:
                     self.recorded_points.append((start_x, start_y))
                     self.toggle_run(False)
                     self.btn_run.setChecked(False)

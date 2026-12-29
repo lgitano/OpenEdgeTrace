@@ -19,7 +19,7 @@ on:
       release_tag:
         description: 'Release tag to attach assets to'
         required: true
-        default: 'v1.0.0'
+        default: 'v1.1.0'
         type: string
 
 permissions:
@@ -60,7 +60,7 @@ jobs:
           chmod +x "$TOOL"
           ARCH=x86_64 ./"$TOOL" --appimage-extract-and-run AppDir OpenEdgeTrace-Linux-x86_64.AppImage
 
-          PKG="open-edge-trace_1.0.0_all"
+          PKG="open-edge-trace_1.1.0_all"
           mkdir -p "${PKG}/DEBIAN" "${PKG}/opt/open-edge-trace/bridges" "${PKG}/usr/bin" "${PKG}/usr/share/applications" "${PKG}/usr/share/icons/hicolor/256x256/apps"
           cp *.py icon.png "${PKG}/opt/open-edge-trace/"
           cp bridges/* "${PKG}/opt/open-edge-trace/bridges/"
@@ -68,7 +68,7 @@ jobs:
           printf '#!/bin/bash\nexec python3 /opt/open-edge-trace/main.py "$@"\n' > "${PKG}/usr/bin/open-edge-trace"
           chmod 755 "${PKG}/usr/bin/open-edge-trace"
           printf "[Desktop Entry]\nName=OpenEdgeTrace\nComment=Optical template scanner\nExec=open-edge-trace\nIcon=open-edge-trace\nTerminal=false\nType=Application\nCategories=Graphics;Engineering;\n" > "${PKG}/usr/share/applications/open-edge-trace.desktop"
-          printf "Package: open-edge-trace\nVersion: 1.0.0\nSection: electronics\nPriority: optional\nArchitecture: all\nMaintainer: lgitano\nDepends: python3 (>= 3.10), python3-opencv, python3-numpy, python3-serial, python3-pyside6.qtwidgets | python3-pip\nDescription: Optical template scanner and closed-loop edge follower\n" > "${PKG}/DEBIAN/control"
+          printf "Package: open-edge-trace\nVersion: 1.1.0\nSection: electronics\nPriority: optional\nArchitecture: all\nMaintainer: lgitano\nDepends: python3 (>= 3.10), python3-opencv, python3-numpy, python3-serial, python3-pyside6.qtwidgets | python3-pip\nDescription: Optical template scanner and closed-loop edge follower\n" > "${PKG}/DEBIAN/control"
           dpkg-deb --build "${PKG}"
       - name: Upload Linux Assets
         uses: softprops/action-gh-release@v2
@@ -77,7 +77,7 @@ jobs:
           files: |
             OpenEdgeTrace-Linux-x86_64.AppImage
             OpenEdgeTrace-Linux-x86_64.tar.gz
-            open-edge-trace_1.0.0_all.deb
+            open-edge-trace_1.1.0_all.deb
 
   build-windows:
     if: github.event_name == 'push' || github.event.inputs.target_os == 'all' || github.event.inputs.target_os == 'windows'
