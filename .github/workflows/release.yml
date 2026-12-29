@@ -54,7 +54,10 @@ jobs:
           chmod +x AppDir/AppRun
           TOOL="appimagetool-x86_64.AppImage"
           URL_PREFIX="https://github.com"
-          wget -q -O "$TOOL" "${URL_PREFIX}/releases/download/continuous/${TOOL}"
+          REPO_OWNER="AppImage"
+          REPO_NAME="AppImageKit"
+          wget -q -O "$TOOL" "https://github.com{REPO_OWNER}/${REPO_NAME}/releases/download/continuous/${TOOL}"
+
           chmod +x "$TOOL"
           ARCH=x86_64 ./"$TOOL" --appimage-extract-and-run AppDir OpenEdgeTrace-Linux-x86_64.AppImage
 
