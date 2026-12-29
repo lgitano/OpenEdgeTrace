@@ -27,7 +27,6 @@ permissions:
 
 jobs:
   build:
-    if: github.event_name == 'push' || github.event.inputs.target_os == 'all' || startsWith(matrix.platform_id, github.event.inputs.target_os)
     strategy:
       fail-fast: false
       matrix:
@@ -140,35 +139,24 @@ jobs:
            Klipper, and Mach3/Mach4/UCCNC with automatic calibration and DXF/SVG export.
           EOF
 
-          dpkg-deb --build "${PKG_DIR}"
+      - name: Install Linux system libraries for Qt6 & OpenCV
+        if: matrix.platform_id == 'linux' && (github.event_name == 'push' || github.event.inputs.target_os == 'all' || github.event.inputs.target_os == 'linux')
+
+      - name: Install Python dependencies & PyInstaller
+        if: github.event_name == 'push' || github.event.inputs.target_os == 'all' || startsWith(matrix.platform_id, github.event.inputs.target_os)
+
+      - name: Build Linux AppImage
+        if: matrix.platform_id == 'linux' && (github.event_name == 'push' || github.event.inputs.target_os == 'all' || github.event.inputs.target_os == 'linux')
+
+      - name: Build Universal Debian Package (.deb for amd64 / arm64 / armhf)
+        if: matrix.platform_id == 'linux' && (github.event_name == 'push' || github.event.inputs.target_os == 'all' || github.event.inputs.target_os == 'linux')
+
       - name: Build Windows Onefile Executable
-        if: matrix.platform_id == 'windows'
-        shell: pwsh
-        run: |
-          pyinstaller --noconfirm --clean --onefile --windowed --icon=icon.ico --add-data "icon.png;." --collect-all cv2 --name OpenEdgeTrace --hidden-import=serial.tools.list_ports main.py
-          Compress-Archive -Path dist/OpenEdgeTrace.exe -DestinationPath OpenEdgeTrace-Windows-x64.zip
+        if: matrix.platform_id == 'windows' && (github.event_name == 'push' || github.event.inputs.target_os == 'all' || github.event.inputs.target_os == 'windows')
 
       - name: Build macOS DMG
-        if: startsWith(matrix.platform_id, 'macos')
-        run: |
-          pyinstaller --noconfirm --clean --windowed --icon=icon.ico --add-data "icon.png:." --collect-all cv2 --name OpenEdgeTrace --hidden-import=serial.tools.list_ports main.py
-          mkdir -p dmg_staging
-          cp -r dist/OpenEdgeTrace.app dmg_staging/
-          ln -s /Applications dmg_staging/Applications
-          if [ "${{ matrix.platform_id }}" == "macos-intel" ]; then
-            DMG_NAME="OpenEdgeTrace-macOS-Intel-x86_64.dmg"
-          else
-            DMG_NAME="OpenEdgeTrace-macOS-AppleSilicon-arm64.dmg"
-          fi
-          hdiutil create -volname "OpenEdgeTrace" -srcfolder dmg_staging -ov -format UDZO "$DMG_NAME"
+        if: startsWith(matrix.platform_id, 'macos') && (github.event_name == 'push' || github.event.inputs.target_os == 'all' || github.event.inputs.target_os == 'macos')
 
-       - name: Upload Release Assets
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ github.event.inputs.release_tag || github.ref_name }}
-          files: |
-            OpenEdgeTrace-Linux-x86_64.AppImage
-            open-edge-trace_1.0.0_all.deb
-            OpenEdgeTrace-Windows-x64.zip
-            OpenEdgeTrace-macOS-*.dmg
+      - name: Upload Release Assets
+        if: github.event_name == 'push' || github.event.inputs.target_os == 'all' || startsWith(matrix.platform_id, github.event.inputs.target_os)
 
