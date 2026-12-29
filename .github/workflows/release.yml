@@ -48,26 +48,29 @@ jobs:
 
     steps:
       - name: Checkout repository
+        if: github.event_name == 'push' || github.event.inputs.target_os == 'all' || startsWith(matrix.platform_id, github.event.inputs.target_os)
         uses: actions/checkout@v4
 
       - name: Set up Python
+        if: github.event_name == 'push' || github.event.inputs.target_os == 'all' || startsWith(matrix.platform_id, github.event.inputs.target_os)
         uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
 
       - name: Install Linux system libraries for Qt6 & OpenCV
-        if: matrix.platform_id == 'linux'
+        if: matrix.platform_id == 'linux' && (github.event_name == 'push' || github.event.inputs.target_os == 'all' || github.event.inputs.target_os == 'linux')
         run: |
           sudo apt-get update
           sudo apt-get install -y libgl1 libegl1 libxkbcommon-x11-0 libxcb-cursor0 fuse libfuse2 wget dpkg-dev
 
       - name: Install Python dependencies & PyInstaller
+        if: github.event_name == 'push' || github.event.inputs.target_os == 'all' || startsWith(matrix.platform_id, github.event.inputs.target_os)
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt pyinstaller pillow
 
       - name: Build Linux AppImage
-        if: matrix.platform_id == 'linux'
+        if: matrix.platform_id == 'linux' && (github.event_name == 'push' || github.event.inputs.target_os == 'all' || github.event.inputs.target_os == 'linux')
         run: |
           pyinstaller --noconfirm --clean --onedir --windowed --icon=icon.png --add-data "icon.png:." --collect-all cv2 --name OpenEdgeTrace --hidden-import=serial.tools.list_ports main.py
           mkdir -p AppDir/usr/bin AppDir/usr/share/icons/hicolor/256x256/apps
@@ -94,9 +97,8 @@ jobs:
           wget -q -O "$FILE" "https://${HOST}/${ORG}/releases/download/continuous/${FILE}"
           chmod +x "$FILE"
           ARCH=x86_64 ./"$FILE" --appimage-extract-and-run AppDir OpenEdgeTrace-Linux-x86_64.AppImage
-
       - name: Build Universal Debian Package (.deb for amd64 / arm64 / armhf)
-        if: matrix.platform_id == 'linux'
+        if: matrix.platform_id == 'linux' && (github.event_name == 'push' || github.event.inputs.target_os == 'all' || github.event.inputs.target_os == 'linux')
         run: |
           PKG_DIR="open-edge-trace_1.0.0_all"
           mkdir -p "${PKG_DIR}/DEBIAN"
@@ -139,24 +141,37 @@ jobs:
            Klipper, and Mach3/Mach4/UCCNC with automatic calibration and DXF/SVG export.
           EOF
 
-      - name: Install Linux system libraries for Qt6 & OpenCV
-        if: matrix.platform_id == 'linux' && (github.event_name == 'push' || github.event.inputs.target_os == 'all' || github.event.inputs.target_os == 'linux')
-
-      - name: Install Python dependencies & PyInstaller
-        if: github.event_name == 'push' || github.event.inputs.target_os == 'all' || startsWith(matrix.platform_id, github.event.inputs.target_os)
-
-      - name: Build Linux AppImage
-        if: matrix.platform_id == 'linux' && (github.event_name == 'push' || github.event.inputs.target_os == 'all' || github.event.inputs.target_os == 'linux')
-
-      - name: Build Universal Debian Package (.deb for amd64 / arm64 / armhf)
-        if: matrix.platform_id == 'linux' && (github.event_name == 'push' || github.event.inputs.target_os == 'all' || github.event.inputs.target_os == 'linux')
+          dpkg-deb --build "${PKG_DIR}"
 
       - name: Build Windows Onefile Executable
         if: matrix.platform_id == 'windows' && (github.event_name == 'push' || github.event.inputs.target_os == 'all' || github.event.inputs.target_os == 'windows')
+        shell: pwsh
+        run: |
+          pyinstaller --noconfirm --clean --onefile --windowed --icon=icon.ico --add-data "icon.png;." --collect-all cv2 --name OpenEdgeTrace --hidden-import=serial.tools.list_ports main.py
+          Compress-Archive -Path dist/OpenEdgeTrace.exe -DestinationPath OpenEdgeTrace-Windows-x64.zip
 
       - name: Build macOS DMG
         if: startsWith(matrix.platform_id, 'macos') && (github.event_name == 'push' || github.event.inputs.target_os == 'all' || github.event.inputs.target_os == 'macos')
+        run: |
+          pyinstaller --noconfirm --clean --windowed --icon=icon.ico --add-data "icon.png:." --collect-all cv2 --name OpenEdgeTrace --hidden-import=serial.tools.list_ports main.py
+          mkdir -p dmg_staging
+          cp -r dist/OpenEdgeTrace.app dmg_staging/
+          ln -s /Applications dmg_staging/Applications
+          if [ "${{ matrix.platform_id }}" == "macos-intel" ]; then
+            DMG_NAME="OpenEdgeTrace-macOS-Intel-x86_64.dmg"
+          else
+            DMG_NAME="OpenEdgeTrace-macOS-AppleSilicon-arm64.dmg"
+          fi
+          hdiutil create -volname "OpenEdgeTrace" -srcfolder dmg_staging -ov -format UDZO "$DMG_NAME"
 
       - name: Upload Release Assets
         if: github.event_name == 'push' || github.event.inputs.target_os == 'all' || startsWith(matrix.platform_id, github.event.inputs.target_os)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.event.inputs.release_tag || github.ref_name }}
+          files: |
+            OpenEdgeTrace-Linux-x86_64.AppImage
+            open-edge-trace_1.0.0_all.deb
+            OpenEdgeTrace-Windows-x64.zip
+            OpenEdgeTrace-macOS-*.dmg
 
