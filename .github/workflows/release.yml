@@ -4,12 +4,33 @@ on:
   push:
     tags:
       - 'v*'
+  workflow_dispatch:
+    inputs:
+      target_os:
+        description: 'Build target (all, linux, windows, macos)'
+        required: true
+        default: 'linux'
+        type: choice
+        options:
+          - all
+          - linux
+          - windows
+          - macos
+      release_tag:
+        description: 'Release tag to attach assets to'
+        required: true
+        default: 'v1.0.0'
+        type: string
 
 permissions:
   contents: write
 
 jobs:
   build:
+    if: >-
+      github.event_name == 'push' ||
+      inputs.target_os == 'all' ||
+      startsWith(matrix.platform_id, inputs.target_os)
     strategy:
       fail-fast: false
       matrix:
@@ -71,9 +92,12 @@ jobs:
           exec "${HERE}/usr/bin/OpenEdgeTrace" "$@"
           EOF
           chmod +x AppDir/AppRun
-          wget -q https://github.com
-          chmod +x appimagetool-x86_64.AppImage
-          ARCH=x86_64 ./appimagetool-x86_64.AppImage --appimage-extract-and-run AppDir OpenEdgeTrace-Linux-x86_64.AppImage
+          HOST="github.com"
+          ORG="AppImage/AppImageKit"
+          FILE="appimagetool-x86_64.AppImage"
+          wget -q -O "$FILE" "https://${HOST}/${ORG}/releases/download/continuous/${FILE}"
+          chmod +x "$FILE"
+          ARCH=x86_64 ./"$FILE" --appimage-extract-and-run AppDir OpenEdgeTrace-Linux-x86_64.AppImage
 
       - name: Build Universal Debian Package (.deb for amd64 / arm64 / armhf)
         if: matrix.platform_id == 'linux'
@@ -112,7 +136,7 @@ jobs:
           Section: electronics
           Priority: optional
           Architecture: all
-          Maintainer: lgitano <lgitano@https://github.com>
+          Maintainer: lgitano
           Depends: python3 (>= 3.10), python3-opencv, python3-numpy, python3-serial, python3-pyside6.qtwidgets | python3-pip
           Description: Optical template scanner and closed-loop edge follower for CNC & laser
            Cross-platform optical contour tracer for LinuxCNC, GRBL, Marlin,
@@ -144,6 +168,7 @@ jobs:
       - name: Upload Release Assets
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ inputs.release_tag || github.ref_name }}
           files: |
             OpenEdgeTrace-Linux-x86_64.AppImage
             open-edge-trace_1.0.0_all.deb
