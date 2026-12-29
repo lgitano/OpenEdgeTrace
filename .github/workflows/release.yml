@@ -14,16 +14,20 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-latest
+          - os: ubuntu-22.04
+            python: '3.10'
             artifact_name: OpenEdgeTrace-Linux-x86_64
             archive_type: tar
           - os: windows-latest
+            python: '3.11'
             artifact_name: OpenEdgeTrace-Windows-x64
             archive_type: zip
           - os: macos-15-intel
+            python: '3.11'
             artifact_name: OpenEdgeTrace-macOS-Intel-x86_64
             archive_type: zip
           - os: macos-latest
+            python: '3.11'
             artifact_name: OpenEdgeTrace-macOS-AppleSilicon-arm64
             archive_type: zip
 
@@ -33,10 +37,10 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up Python 3.11
+      - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: '3.11'
+          python-version: ${{ matrix.python }}
 
       - name: Install Linux system libraries for Qt6 & OpenCV
         if: runner.os == 'Linux'
