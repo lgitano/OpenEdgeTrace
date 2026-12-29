@@ -1,12 +1,15 @@
 """
-Custom visualization widgets and synchronized slider-spinbox controls
-for OpenEdgeTrace.
+Custom visualization widgets and synchronized controls for OpenEdgeTrace.
+
+Provides zoomable and pannable `QGraphicsView` viewports for both the live
+camera feed and the 2D scanned toolpath preview, alongside slider-spinbox
+rows and the directional jog pad.
 """
 
 import numpy as np
 import cv2
-from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QImage, QPixmap
+from PySide6.QtCore import Qt, Signal, QRectF
+from PySide6.QtGui import QImage, QPixmap, QPainter, QPen, QBrush, QColor, QPainterPath, QWheelEvent, QMouseEvent
 from PySide6.QtWidgets import (
     QWidget,
     QHBoxLayout,
@@ -14,7 +17,11 @@ from PySide6.QtWidgets import (
     QPushButton,
     QSlider,
     QSpinBox,
-    QLabel,
+    QGraphicsView,
+    QGraphicsScene,
+    QGraphicsPixmapItem,
+    QGraphicsPathItem,
+    QGraphicsEllipseItem,
 )
 
 class SliderSpinRow(QWidget):
@@ -53,93 +60,6 @@ class SliderSpinRow(QWidget):
     def setValue(self, val: int) -> None:
         self.spin.setValue(val)
 
-class CameraViewport(QLabel):
-    """Displays the live camera feed with tracking and calibration overlays."""
-
-    def __init__(self) -> None:
-        super().__init__()
-        self.setAlignment(Qt.AlignCenter)
-        self.setStyleSheet("background-color: #1e1e1e; border: 1px solid #444;")
-
-    def update_frame(
-        self,
-        frame: np.ndarray,
-        mask: np.ndarray,
-        view_mode: str,
-        lookahead_r: int,
-        target_pt: tuple[int, int] | None,
-        dot_pt: tuple[float, float] | None,
-    ) -> None:
-        """Composite the selected view mode with vector overlays and render."""
-        if view_mode == "Original":
-            vis = frame.copy()
-        elif view_mode == "Mask (Binarized)":
-            vis = cv2.cvtColor(mask, cv2.COLOR_GRAY2BGR)
-        else:
-            mask_bgr = cv2.cvtColor(mask, cv2.COLOR_GRAY2BGR)
-            mask_bgr[:, :, 1] = 0
-            vis = cv2.addWeighted(frame, 0.65, mask_bgr, 0.35, 0)
-
-        h, w, _ = vis.shape
-        cx, cy = w // 2, h // 2
-
-        cv2.circle(vis, (cx, cy), lookahead_r, (0, 200, 255), 1)
-        cv2.line(vis, (cx - 12, cy), (cx + 12, cy), (0, 255, 0), 1)
-        cv2.line(vis, (cx, cy - 12), (cx, cy + 12), (0, 255, 0), 1)
-
-        if target_pt is not None:
-            cv2.line(vis, (cx, cy), target_pt, (0, 0, 255), 2)
-            cv2.circle(vis, target_pt, 5, (0, 0, 255), -1)
-
-        if dot_pt is not None:
-            dx, dy = int(round(dot_pt[0])), int(round(dot_pt[1]))
-            cv2.circle(vis, (dx, dy), 8, (255, 200, 0), 2)
-
-        rgb = cv2.cvtColor(vis, cv2.COLOR_BGR2RGB)
-        qimg = QImage(rgb.data, w, h, 3 * w, QImage.Format_RGB888)
-        self.setPixmap(QPixmap.fromImage(qimg))
-
-class PathPreviewWidget(QLabel):
-    """Renders a dynamically scaled 2D plot of the recorded toolpath."""
-
-    def __init__(self) -> None:
-        super().__init__()
-        self.setMinimumSize(220, 180)
-        self.setAlignment(Qt.AlignCenter)
-        self.setStyleSheet("background-color: #141414; border: 1px solid #444;")
-
-    def update_path(self, points: list[tuple[float, float]]) -> None:
-        """Auto-scale and draw recorded XY points onto the preview canvas."""
-        pw = max(220, self.width() - 4)
-        ph = max(180, self.height() - 4)
-        canvas = np.full((ph, pw, 3), 20, dtype=np.uint8)
-
-        if len(points) >= 2:
-            pts = np.array(points, dtype=float)
-            min_xy = pts.min(axis=0)
-            max_xy = pts.max(axis=0)
-            span = np.maximum(max_xy - min_xy, 1e-3)
-            margin = 24.0
-            scale = float(min((pw - 2 * margin) / span[0], (ph - 2 * margin) / span[1]))
-
-            # Center the contour inside the preview pane
-            offset_x = (pw - span[0] * scale) * 0.5
-            offset_y = (ph - span[1] * scale) * 0.5
-
-            norm_pts = np.empty_like(pts, dtype=np.int32)
-            norm_pts[:, 0] = ((pts[:, 0] - min_xy[0]) * scale + offset_x).astype(np.int32)
-            norm_pts[:, 1] = (ph - ((pts[:, 1] - min_xy[1]) * scale + offset_y)).astype(np.int32)
-
-            cv2.polylines(
-                canvas, [norm_pts.reshape((-1, 1, 2))], False, (0, 220, 120), 2
-            )
-            # Mark start point (blue) and current head position (red)
-            cv2.circle(canvas, tuple(norm_pts[0]), 4, (255, 180, 0), -1)
-            cv2.circle(canvas, tuple(norm_pts[-1]), 4, (0, 80, 255), -1)
-
-        qimg = QImage(canvas.data, pw, ph, 3 * pw, QImage.Format_RGB888)
-        self.setPixmap(QPixmap.fromImage(qimg))
-
 class JogPadWidget(QWidget):
     """Standard 2D directional navigation cross with hold-to-jog support."""
 
@@ -171,7 +91,6 @@ class JogPadWidget(QWidget):
         grid.addWidget(btn_stop, 1, 1)
         grid.addWidget(btn_right, 1, 2)
         grid.addWidget(btn_down, 2, 1)
-
         root.addLayout(grid)
 
         side = QHBoxLayout()
@@ -193,4 +112,140 @@ class JogPadWidget(QWidget):
         btn.pressed.connect(lambda: self.jogPressed.emit(dx, dy))
         btn.released.connect(self.jogReleased.emit)
         return btn
+
+class ZoomableGraphicsView(QGraphicsView):
+    """Base QGraphicsView supporting wheel zoom, drag panning, and double-click reset."""
+
+    def __init__(self, bg_hex: str = "#1e1e1e") -> None:
+        super().__init__()
+        self._scene = QGraphicsScene(self)
+        self.setScene(self._scene)
+        self.setRenderHint(QPainter.Antialiasing, True)
+        self.setRenderHint(QPainter.SmoothPixmapTransform, True)
+        self.setDragMode(QGraphicsView.ScrollHandDrag)
+        self.setTransformationAnchor(QGraphicsView.AnchorUnderMouse)
+        self.setResizeAnchor(QGraphicsView.AnchorViewCenter)
+        self.setStyleSheet(f"background-color: {bg_hex}; border: 1px solid #444;")
+        self._user_zoomed: bool = False
+
+    def reset_view(self) -> None:
+        """Reset zoom/pan to fit the entire scene content."""
+        self._user_zoomed = False
+        rect = self._scene.itemsBoundingRect()
+        if not rect.isNull():
+            self.fitInView(rect, Qt.KeepAspectRatio)
+
+    def wheelEvent(self, event: QWheelEvent) -> None:
+        factor = 1.2 if event.angleDelta().y() > 0 else (1.0 / 1.2)
+        self._user_zoomed = True
+        self.scale(factor, factor)
+
+    def mouseDoubleClickEvent(self, event: QMouseEvent) -> None:
+        self.reset_view()
+        super().mouseDoubleClickEvent(event)
+class CameraViewport(ZoomableGraphicsView):
+    """Zoomable and pannable live camera feed with vector overlays."""
+
+    def __init__(self) -> None:
+        super().__init__(bg_hex="#1e1e1e")
+        self.setMinimumSize(280, 220)
+        self._pixmap_item = QGraphicsPixmapItem()
+        self._scene.addItem(self._pixmap_item)
+
+    def update_frame(
+        self,
+        frame: np.ndarray,
+        mask: np.ndarray,
+        view_mode: str,
+        lookahead_r: int,
+        target_pt: tuple[int, int] | None,
+        dot_pt: tuple[float, float] | None,
+    ) -> None:
+        if view_mode == "Original":
+            vis = frame.copy()
+        elif view_mode == "Mask (Binarized)":
+            vis = cv2.cvtColor(mask, cv2.COLOR_GRAY2BGR)
+        else:
+            mask_bgr = cv2.cvtColor(mask, cv2.COLOR_GRAY2BGR)
+            mask_bgr[:, :, 1] = 0
+            vis = cv2.addWeighted(frame, 0.65, mask_bgr, 0.35, 0)
+
+        h, w, _ = vis.shape
+        cx, cy = w // 2, h // 2
+
+        cv2.circle(vis, (cx, cy), lookahead_r, (0, 200, 255), 1)
+        cv2.line(vis, (cx - 12, cy), (cx + 12, cy), (0, 255, 0), 1)
+        cv2.line(vis, (cx, cy - 12), (cx, cy + 12), (0, 255, 0), 1)
+
+        if target_pt is not None:
+            cv2.line(vis, (cx, cy), target_pt, (0, 0, 255), 2)
+            cv2.circle(vis, target_pt, 5, (0, 0, 255), -1)
+
+        if dot_pt is not None:
+            dx, dy = int(round(dot_pt[0])), int(round(dot_pt[1]))
+            cv2.circle(vis, (dx, dy), 8, (255, 200, 0), 2)
+
+        rgb = cv2.cvtColor(vis, cv2.COLOR_BGR2RGB)
+        qimg = QImage(rgb.data, w, h, 3 * w, QImage.Format_RGB888)
+        self._pixmap_item.setPixmap(QPixmap.fromImage(qimg))
+        self._scene.setSceneRect(0, 0, w, h)
+
+        if not self._user_zoomed:
+            self.fitInView(self._pixmap_item, Qt.KeepAspectRatio)
+
+class PathPreviewWidget(ZoomableGraphicsView):
+    """Zoomable and pannable vector preview of the recorded 2D toolpath."""
+
+    def __init__(self) -> None:
+        super().__init__(bg_hex="#141414")
+        self.setMinimumSize(240, 200)
+
+        pen_path = QPen(QColor(0, 220, 120), 0.15)
+        pen_path.setCosmetic(True)
+        pen_path.setWidthF(2.0)
+
+        self._path_item = QGraphicsPathItem()
+        self._path_item.setPen(pen_path)
+        self._scene.addItem(self._path_item)
+
+        self._start_dot = QGraphicsEllipseItem()
+        self._start_dot.setBrush(QBrush(QColor(0, 180, 255)))
+        self._start_dot.setPen(Qt.NoPen)
+        self._start_dot.setFlag(QGraphicsEllipseItem.ItemIgnoresTransformations, True)
+        self._start_dot.setRect(-4, -4, 8, 8)
+        self._scene.addItem(self._start_dot)
+
+        self._head_dot = QGraphicsEllipseItem()
+        self._head_dot.setBrush(QBrush(QColor(255, 60, 60)))
+        self._head_dot.setPen(Qt.NoPen)
+        self._head_dot.setFlag(QGraphicsEllipseItem.ItemIgnoresTransformations, True)
+        self._head_dot.setRect(-4, -4, 8, 8)
+        self._scene.addItem(self._head_dot)
+
+    def update_path(self, points: list[tuple[float, float]]) -> None:
+        path = QPainterPath()
+        if not points:
+            self._path_item.setPath(path)
+            self._start_dot.setVisible(False)
+            self._head_dot.setVisible(False)
+            return
+
+        # Flip Y in scene coordinates so +Y machine coordinates point upward
+        first_x, first_y = next(iter(points))
+        path.moveTo(first_x, -first_y)
+        for px, py in points[1:]:
+            path.lineTo(px, -py)
+
+        last_x, last_y = points[-1]
+        self._path_item.setPath(path)
+
+        self._start_dot.setPos(first_x, -first_y)
+        self._start_dot.setVisible(True)
+        self._head_dot.setPos(last_x, -last_y)
+        self._head_dot.setVisible(True)
+
+        bounds = path.boundingRect().adjusted(-1.5, -1.5, 1.5, 1.5)
+        self._scene.setSceneRect(bounds)
+        if not self._user_zoomed:
+            self.fitInView(bounds, Qt.KeepAspectRatio)
 

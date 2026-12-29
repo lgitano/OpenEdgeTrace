@@ -14,11 +14,15 @@ import cv2
 def open_camera_capture(camera_index: int) -> cv2.VideoCapture:
     """Open an OpenCV VideoCapture using the best backend for the current OS."""
     if sys.platform.startswith("linux"):
+        if not os.path.exists(f"/dev/video{camera_index}"):
+            return cv2.VideoCapture()
         cap = cv2.VideoCapture(camera_index, cv2.CAP_V4L2)
         if cap.isOpened():
             return cap
         cap.release()
-    elif sys.platform == "win32":
+        return cv2.VideoCapture()
+
+    if sys.platform == "win32":
         cap = cv2.VideoCapture(camera_index, cv2.CAP_DSHOW)
         if cap.isOpened():
             return cap
@@ -46,6 +50,10 @@ def list_available_cameras(max_probe: int = 6) -> list[tuple[int, str]]:
             try:
                 idx = int(base.replace("video", ""))
             except ValueError:
+                continue
+
+            # Skip odd-numbered metadata-only V4L2 nodes when an even sibling exists
+            if idx % 2 == 1 and os.path.exists(f"/sys/class/video4linux/video{idx - 1}"):
                 continue
 
             dev_name = f"Camera {idx}"

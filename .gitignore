@@ -5,3 +5,4 @@ venv/
 calibration.json
 *.dxf
 *.svg
+todo.txt
