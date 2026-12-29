@@ -92,13 +92,15 @@ jobs:
       - name: Build Windows Exe
         shell: pwsh
         run: |
-          pyinstaller --noconfirm --clean --onefile --windowed --icon=icon.ico --add-data "icon.png;." --collect-all cv2 --name OpenEdgeTrace --hidden-import=serial.tools.list_ports main.py
+          pyinstaller --noconfirm --clean --onefile --windowed --icon=icon.ico `
+            --add-data "icon.png;." `
+            --add-binary "C:\Windows\System32\msvcp140*.dll;." `
+            --add-binary "C:\Windows\System32\vcruntime140*.dll;." `
+            --collect-all cv2 `
+            --name OpenEdgeTrace `
+            --hidden-import=serial.tools.list_ports `
+            main.py
           Compress-Archive -Path dist/OpenEdgeTrace.exe -DestinationPath OpenEdgeTrace-Windows-x64.zip
-      - name: Upload Windows Asset
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ github.event.inputs.release_tag || github.ref_name }}
-          files: OpenEdgeTrace-Windows-x64.zip
 
   build-macos-intel:
     if: github.event_name == 'push' || github.event.inputs.target_os == 'all' || github.event.inputs.target_os == 'macos'
