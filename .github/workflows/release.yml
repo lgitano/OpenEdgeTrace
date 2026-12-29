@@ -100,7 +100,8 @@ jobs:
           pyinstaller --noconfirm --clean --onefile --windowed --icon=icon.ico --add-data "icon.png;." --collect-all cv2 --name OpenEdgeTrace --hidden-import=serial.tools.list_ports main.py
           Compress-Archive -Path dist/OpenEdgeTrace.exe -DestinationPath OpenEdgeTrace-Windows-x64.zip
       - name: Upload Windows Asset
-        env: GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        env: 
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.event.inputs.release_tag || github.ref_name }}
