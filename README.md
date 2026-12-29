@@ -30,6 +30,12 @@ An open-source, cross-platform **optical template scanner and closed-loop edge f
 
 ## Roadmap
 
+### v1.0.0 — Core Release (Completed)
+- [x] Closed-loop optical edge follower with adaptive corner braking
+- [x] Two-axis dot calibration with saved configuration files
+- [x] Dockable Qt6 workspace with zoomable camera and path viewports
+- [x] Support for local and networked motion controllers (LinuxCNC, GRBL, Marlin, Klipper, UDP bridge)
+- [x] Standalone DXF and 1:1 millimeter SVG export plus embeddable host widget
 - [x] Real-time closed-loop edge tracking with adaptive corner deceleration
 - [x] Automatic 2-axis dot calibration with persistent `calibration.json`
 - [x] Freely dockable & zoomable workspace (`QDockWidget` + `QGraphicsView`)
@@ -37,9 +43,17 @@ An open-source, cross-platform **optical template scanner and closed-loop edge f
 - [x] GRBL 1.1+ / FluidNC / grblHAL backend over USB Serial and TCP/Ethernet
 - [x] Marlin (Serial), Klipper (Moonraker HTTP), and UDP Bridge (`Mach3` / `Mach4` / `UCCNC`)
 - [x] Zero-dependency R12 DXF and 1:1 millimeter-scaled SVG export
-- [x] Embeddable `EdgeTraceWidget` plugin for [OpenBurn](https://github.com)
-- [ ] **LinuxCNC QtVCP / QtDragon Tab Integration**
-- [ ] **Lens Distortion Calibration** (optional chessboard calibration for wide-angle USB microscopes)
+- [x] Embeddable `EdgeTraceWidget` plugin for OpenBurn ([https://github.com](https://github.com/lgitano/OpenBurn))
+
+### v1.1.0 — High-Precision Tracking
+- [ ] **Dual-Ball Look-Ahead Overlay**: Separate inner centering ring and outer look-ahead target marker for clearer visual feedback and predictive curve steering
+- [ ] **True-Edge Coordinate Correction**: Compensate residual pixel offset between the crosshair and the detected boundary during high-speed cornering
+- [ ] **Configurable Export Simplification**: Adjustable tolerance slider plus optional Bezier/spline curve fitting for exported vectors
+
+### v1.2.0 — Sub-Pixel & Host Integration
+- [ ] **Sub-Pixel Edge Interpolation**: Measure grayscale gradient transitions across the inner tracking zone to achieve sub-pixel boundary accuracy
+- [ ] **Lens Distortion Calibration**: Optional chessboard calibration profile for wide-angle USB microscopes
+- [ ] **Native QtVCP / QtDragon Tab**: Direct panel integration inside LinuxCNC screen layouts
 - [ ] **Configurable Export Simplification Tolerance** & Bezier/Spline fitting
 
 ---
@@ -57,7 +71,7 @@ An open-source, cross-platform **optical template scanner and closed-loop edge f
 ## Installation
 
 ```bash
-git clone https://github.com<your-username>/OpenEdgeTrace.git
+git clone https://github.com/OpenEdgeTrace.git
 cd OpenEdgeTrace
 
 python3 -m venv .venv
