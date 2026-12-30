@@ -7,7 +7,8 @@
 
 An open-source, cross-platform **optical template scanner and closed-loop edge follower** for CNC routers, plasma cutters, and laser engravers. Mount a downward-facing USB microscope or webcam to your toolhead, automatically calibrate scale and rotation on a reference dot, trace physical templates in real time, and export clean **DXF** or **SVG** vectors.
 
-![OpenEdgeTrace Screenshot](docs/screenshot_main.png)
+<img width="1920" height="1200" alt="Screenshot from 2026-12-30 16-02-17" src="https://github.com/user-attachments/assets/9a2f4996-ff6a-4463-b6a4-a36c2113ad79" />
+<img width="980" height="648" alt="Screenshot from 2026-12-30 16-03-14" src="https://github.com/user-attachments/assets/6b777c3d-5c37-477d-88b6-539e2df8f859" />
 
 ## Key Features
 
