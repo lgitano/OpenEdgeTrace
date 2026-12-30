@@ -30,31 +30,34 @@ An open-source, cross-platform **optical template scanner and closed-loop edge f
 
 ## Roadmap
 
-### v1.0.0 — Core Release (Completed)
-- [x] Closed-loop optical edge follower with adaptive corner braking
-- [x] Two-axis dot calibration with saved configuration files
-- [x] Dockable Qt6 workspace with zoomable camera and path viewports
-- [x] Support for local and networked motion controllers (LinuxCNC, GRBL, Marlin, Klipper, UDP bridge)
-- [x] Standalone DXF and 1:1 millimeter SVG export plus embeddable host widget
-- [x] Real-time closed-loop edge tracking with adaptive corner deceleration
-- [x] Automatic 2-axis dot calibration with persistent `calibration.json`
-- [x] Freely dockable & zoomable workspace (`QDockWidget` + `QGraphicsView`)
-- [x] Native LinuxCNC 2.9 / 2.10 NML backend & Remote TCP (`linuxcncrsh` port `5007`)
-- [x] GRBL 1.1+ / FluidNC / grblHAL backend over USB Serial and TCP/Ethernet
-- [x] Marlin (Serial), Klipper (Moonraker HTTP), and UDP Bridge (`Mach3` / `Mach4` / `UCCNC`)
-- [x] Zero-dependency R12 DXF and 1:1 millimeter-scaled SVG export
-- [x] Embeddable `EdgeTraceWidget` plugin for OpenBurn ([https://github.com](https://github.com/lgitano/OpenBurn))
+### v1.0.0 — Core Foundation & Multi-Backend Support (Released)
+- [x] Adaptive look-ahead edge-following controller with color channel & threshold filtering
+- [x] Automatic 4-point visual calibration (`mm/px` scale and camera-to-machine rotation matrix)
+- [x] Hardware abstraction for LinuxCNC (Local NML & TCP), GRBL/FluidNC (Serial & TCP), Marlin, Klipper (Moonraker), and Mach3/Mach4/UCCNC (UDP)
+- [x] Dockable PySide6 interface with zoomable/pannable camera and live path preview
+- [x] 1:1 millimeter DXF (R12) and SVG export with Ramer-Douglas-Peucker simplification
 
-### v1.1.0 — High-Precision Tracking
-- [x] **Dual-Ball Look-Ahead Overlay**: Separate inner centering ring and outer look-ahead target marker for clearer visual feedback and predictive curve steering
-- [x] **True-Edge Coordinate Correction**: Compensate residual pixel offset between the crosshair and the detected boundary during high-speed cornering
-- [x] **Configurable Export Simplification**: Adjustable tolerance slider plus optional Bezier/spline curve fitting for exported vectors
+### v1.1.0 — High-Precision Tracking (Released)
+- [x] **Dual-Ball Look-Ahead Overlay**: Inner green edge-lock indicator paired with outer blue look-ahead target marker
+- [x] **True-Edge Coordinate Correction**: Compensate residual pixel offset between crosshair and detected edge during fast cornering
+- [x] **Corner-Preserving Denoise & Configurable Simplification**: Adjustable tolerance slider plus optional cubic Bezier curve fitting for SVG export
 
-### v1.2.0 — Sub-Pixel & Host Integration
-- [ ] **Sub-Pixel Edge Interpolation**: Measure grayscale gradient transitions across the inner tracking zone to achieve sub-pixel boundary accuracy
-- [ ] **Lens Distortion Calibration**: Optional chessboard calibration profile for wide-angle USB microscopes
-- [ ] **Native QtVCP / QtDragon Tab**: Direct panel integration inside LinuxCNC screen layouts
-- [ ] **cad_fit.py**: Interactive CAD Reconstruction Dialog with Live Preview)
+### v1.2.0 — CAD Reconstruction & LinuxCNC Integration (Current)
+- [x] **Interactive CAD Geometry Reconstruction (`cad_fit.py`, `cad_dialog.py`)**: GIMP-style live before/after preview with uniform arc-length resampling, angle grid snapping (`90°`, `45°`, `15°`), corner intersection stitching, circular arc (`ARC`) fitting, and native R12 DXF `LINE`/`ARC` + SVG `A` export
+- [x] **Native LinuxCNC QtVCP / QtDragon Tab (`qtvcp_panel.py`, `qtvcp_embed/`)**: Dockable top-control layout for QtDragon and AXIS (`--xid` X11 embedding) with native NML motion control and camera release toggle
+- [x] **Persistent Settings & Hardened GRBL Streaming**: Save/restore backend, port, camera, and slider settings via `QSettings`, store `calibration.json` in `~/.config/OpenEdgeTrace/`, and protect Windows/Linux serial ports with `ok`-flow-control and DTR/RTS reset handling
+
+### v1.3.0 — Extended Firmware & Print-Server Backends
+- [ ] **Smoothieware**: Native USB-Serial and Telnet (`:23`) jog & position streaming
+- [ ] **RepRapFirmware (Duet 2 / Duet 3)**: HTTP REST (`/rr_status`, `/rr_gcode`) and USB-Serial support
+- [ ] **Repetier-Firmware**: Direct USB-Serial G-code motion and position polling
+- [ ] **Repetier-Server**: HTTP JSON API (`:3344`) integration with API key support
+- [ ] **OctoPrint**: REST API (`:5000`) jog and position bridge (`X-Api-Key`)
+
+### Future / Backlog
+- [ ] **Sub-Pixel Edge Interpolation**: Grayscale gradient transition measurement for sub-pixel boundary refinement
+- [ ] **Lens Distortion Calibration**: Optional chessboard calibration profile (`lens_profile.json`) for wide-angle overhead cameras
+- [ ] **Direct OpenBurn Plugin Integration**: Embed `EdgeTraceWidget` directly into OpenBurn for instant trace-to-laser-layer workflows
 
 ---
 
@@ -73,13 +76,35 @@ Prebuilt binaries for all major desktop platforms are available on the [Releases
 
 | Platform | Package Format | Minimum OS Version | Notes |
 | :--- | :--- | :--- | :--- |
-| **Linux (x86_64)** | `.AppImage` | Ubuntu 22.04 / Debian 12+ (`GLIBC 2.35+`) | Single-file executable (`chmod +x` and run) |
-| **Linux (Universal)** | `.deb` (`all`) | Debian 12/13, Ubuntu 22.04+, Raspberry Pi OS (`amd64`, `arm64`, `armhf`) | Uses system Python; supports native LinuxCNC NML |
-| **Windows (x64)** | `.zip` (`.exe`) | Windows 10 / Windows 11 (64-bit) | Standalone single-file executable |
+| **Linux (x86_64)** | `.AppImage` / `.tar.gz` | Ubuntu 22.04 / Debian 12+ (`GLIBC 2.35+`) | Single-file executable (`chmod +x`) or portable archive |
+| **Linux (Universal)** | `.deb` (`all`) | Debian 12/13, Ubuntu 22.04+, Raspberry Pi OS (`amd64`, `arm64`, `armhf`) | Uses system Python; includes native LinuxCNC NML & QtDragon tab |
+| **Windows (x64)** | `.zip` (`.exe`) | Windows 10 (1903+) / Windows 11 (64-bit) | Standalone `.exe` (see Windows notes below) |
 | **macOS (Intel)** | `.dmg` (`x86_64`) | macOS 12 Monterey or newer | Right-click -> *Open* on first launch (unsigned) |
 | **macOS (Apple Silicon)** | `.dmg` (`arm64`) | macOS 12 Monterey or newer | Right-click -> *Open* on first launch (unsigned) |
 
-*(Note: Users on older Intel Macs such as macOS 10.14 Mojave can run OpenEdgeTrace directly from source using Python 3.9/3.10 with `PySide6==6.3.2` and `opencv-python==4.6.0.66`.)*
+### Platform Notes
+* **Windows 10 / 11 ("N" / Enterprise N Editions):** Windows *N* editions ship without Windows Media Foundation (`MFPlat.DLL`). If OpenCV fails to load, install the official **Media Feature Pack** (*Settings -> Apps -> Optional Features -> Add a feature -> Media Feature Pack*) and the **Microsoft Visual C++ Redistributable (x64)**. For CH340/CP210x laser controllers on Windows 10, install the manufacturer's USB-to-Serial driver if the `COM` port does not appear.
+* **Older Intel Macs (e.g., macOS 10.14 Mojave):** Run directly from source using Python 3.9/3.10 with `PySide6==6.3.2` and `opencv-python-headless==4.6.0.66`.
+
+## LinuxCNC Integration (QtDragon / AXIS)
+
+When installed via the `.deb` package (or copied to `/opt/open-edge-trace/`), OpenEdgeTrace embeds directly as a native tab inside LinuxCNC:
+
+### QtDragon (`qtvcp`)
+Add these lines to the `[DISPLAY]` section of your machine `.ini` file:
+```ini
+EMBED_TAB_NAME = Edge Trace
+EMBED_TAB_LOCATION = tabWidget_utilities
+EMBED_TAB_COMMAND = qtvcp open_edge_trace_tab
+```
+*(If using a Run-In-Place LinuxCNC build without the `.deb` package, copy `qtvcp_embed/*` into `<your-config-dir>/qtvcp/panels/open_edge_trace_tab/`.)*
+
+### AXIS / Gmoccapy
+Add these lines to the `[DISPLAY]` section of your machine `.ini` file:
+```ini
+EMBED_TAB_NAME = Edge Trace
+EMBED_TAB_COMMAND = python3 /opt/open-edge-trace/qtvcp_panel.py --xid {XID}
+```
 
 ---
 

@@ -31,7 +31,7 @@ class MainWindow(QMainWindow):
 
     def __init__(self) -> None:
         super().__init__()
-        self.setWindowTitle("OpenEdgeTrace v1.1.0")
+        self.setWindowTitle("OpenEdgeTrace v1.2.0")
         self.resize(1240, 780)
         self.setDockNestingEnabled(True)
 
@@ -440,13 +440,27 @@ class MainWindow(QMainWindow):
          self.timer.start(int(self.dt * 1000))
 
     def show_about(self) -> None:
-        QMessageBox.information(
+        QMessageBox.about(
             self,
             "About OpenEdgeTrace",
-            "<h3>OpenEdgeTrace v1.1.0</h3>"
-            "<p>Open-source optical template scanner and closed-loop edge follower "
-            "for CNC routers and laser engravers.</p>"
-            "<p><b>Dockable UI:</b> Drag any panel title bar to rearrange views freely.</p>",
+            "<h3>OpenEdgeTrace v1.2.0</h3>"
+            "<p>Open-source optical edge-following &amp; CAD contour digitization "
+            "for CNC routers, laser cutters, and 3D printers.</p>"
+            "<p><b>Author:</b> lgitano<br>"
+            "<b>License:</b> GNU General Public License v3.0 (GPL-3.0)<br>"
+            "<b>Repository:</b> <a href='https://github.com/lgitano/OpenEdgeTrace'>"
+            "https://github.com/lgitano/OpenEdgeTrace</a></p>"
+            "<hr>"
+            "<p><b>Third-Party Libraries &amp; Licenses:</b></p>"
+            "<ul>"
+            "<li><b>Python 3</b> — Python Software Foundation License (PSF-2.0)</li>"
+            "<li><b>PySide6 (Qt for Python)</b> — LGPL-3.0 / GPL-2.0 / GPL-3.0</li>"
+            "<li><b>OpenCV (opencv-python-headless)</b> — Apache License 2.0</li>"
+            "<li><b>NumPy</b> — BSD 3-Clause License</li>"
+            "<li><b>pySerial</b> — BSD 3-Clause License</li>"
+            "</ul>"
+            "<p><small>Built with zero external CAD or math dependencies "
+            "(custom R12 DXF, SVG, RDP, and CAD geometry reconstruction).</small></p>",
         )
 
     def toggle_run(self, checked: bool) -> None:
