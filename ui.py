@@ -24,6 +24,7 @@ from export import export_contour
 from widgets import CameraViewport, PathPreviewWidget, SliderSpinRow, JogPadWidget
 from machine_linuxcnc_net import LinuxCNCNetworkMachine
 from machine_network import MarlinMachine, KlipperMachine, UdpBridgeMachine
+from cad_dialog import CadReconstructionDialog
 
 class MainWindow(QMainWindow):
     """Main application window with freely dockable camera, preview, and controls."""
@@ -42,8 +43,11 @@ class MainWindow(QMainWindow):
         self._travel_dist_mm: float = 0.0
         self._manual_jog_vec: tuple[float, float] | None = None
 
+        self._unsaved_changes: bool = False
         self._build_ui()
         self._restore_dock_layout()
+        self._restore_user_settings()
+
 
         self.dt: float = 0.033
         self.timer = QTimer(self)
@@ -53,6 +57,65 @@ class MainWindow(QMainWindow):
         icon_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "icon.png")
         if os.path.exists(icon_path):
             self.setWindowIcon(QIcon(icon_path))
+    def _save_user_settings(self) -> None:
+        s = QSettings("OpenEdgeTrace", "MainWindow")
+        s.setValue("backend", self.backend_combo.currentText())
+        s.setValue("port", self.port_combo.currentText())
+        s.setValue("camera_idx", self.cam_combo.currentData())
+        s.setValue("view_mode", self.view_combo.currentText())
+        s.setValue("channel", self.chan_combo.currentText())
+        s.setValue("smoothing", self.row_smooth.value())
+        s.setValue("threshold", self.row_thresh.value())
+        s.setValue("lookahead", self.row_radius.value())
+        s.setValue("feed_rate", self.row_feed.value())
+        s.setValue("servo_gain", self.row_gain.value())
+        s.setValue("autostop", self.chk_autostop.isChecked())
+        s.setValue("true_edge", self.chk_true_edge.isChecked())
+        s.setValue("simplify_tol", self.spin_tol.value())
+        if hasattr(self, "chk_bezier"):
+            s.setValue("bezier_fit", self.chk_bezier.isChecked())
+
+    def _restore_user_settings(self) -> None:
+        s = QSettings("OpenEdgeTrace", "MainWindow")
+        if s.contains("backend"):
+            idx = self.backend_combo.findText(str(s.value("backend")))
+            if idx >= 0:
+                self.backend_combo.setCurrentIndex(idx)
+        if s.contains("port"):
+            self.port_combo.setCurrentText(str(s.value("port")))
+        if s.contains("camera_idx"):
+            cam_val = s.value("camera_idx")
+            for i in range(self.cam_combo.count()):
+                if str(self.cam_combo.itemData(i)) == str(cam_val):
+                    self.cam_combo.setCurrentIndex(i)
+                    break
+        if s.contains("view_mode"):
+            idx = self.view_combo.findText(str(s.value("view_mode")))
+            if idx >= 0:
+                self.view_combo.setCurrentIndex(idx)
+        if s.contains("channel"):
+            idx = self.chan_combo.findText(str(s.value("channel")))
+            if idx >= 0:
+                self.chan_combo.setCurrentIndex(idx)
+
+        for key, widget in (
+            ("smoothing", self.row_smooth),
+            ("threshold", self.row_thresh),
+            ("lookahead", self.row_radius),
+            ("feed_rate", self.row_feed),
+            ("servo_gain", self.row_gain),
+        ):
+            if s.contains(key):
+                widget.setValue(int(s.value(key)))
+
+        if s.contains("autostop"):
+            self.chk_autostop.setChecked(str(s.value("autostop")).lower() == "true")
+        if s.contains("true_edge"):
+            self.chk_true_edge.setChecked(str(s.value("true_edge")).lower() == "true")
+        if s.contains("simplify_tol"):
+            self.spin_tol.setValue(float(s.value("simplify_tol")))
+        if hasattr(self, "chk_bezier") and s.contains("bezier_fit"):
+            self.chk_bezier.setChecked(str(s.value("bezier_fit")).lower() == "true")
 
     def _build_ui(self) -> None:
         # Remove empty central widget so docks can occupy the entire window freely
@@ -192,6 +255,9 @@ class MainWindow(QMainWindow):
         self.btn_export.clicked.connect(self.handle_export)
         row_actions.addWidget(self.btn_clear)
         row_actions.addWidget(self.btn_export)
+        self.btn_cad_export = QPushButton("CAD Reconstruct...")
+        self.btn_cad_export.clicked.connect(self.open_cad_reconstruction)
+        row_actions.addWidget(self.btn_cad_export)
 
         row_meta = QHBoxLayout()
         btn_reset_layout = QPushButton("Reset Windows")
@@ -360,6 +426,18 @@ class MainWindow(QMainWindow):
             )
         except Exception as exc:
             QMessageBox.critical(self, "Export Error", str(exc))
+    def open_cad_reconstruction(self) -> None:
+     if len(self.recorded_points) < 3:
+         QMessageBox.warning(self, "CAD Reconstruction", "Not enough points recorded.")
+         return
+     self.timer.stop()
+     try:
+         dlg = CadReconstructionDialog(self.recorded_points, parent=self)
+         dlg.exec()
+         if dlg.exported:
+             self._unsaved_changes = False
+     finally:
+         self.timer.start(int(self.dt * 1000))
 
     def show_about(self) -> None:
         QMessageBox.information(
@@ -515,6 +593,7 @@ class MainWindow(QMainWindow):
                     return
 
         settings = QSettings("OpenEdgeTrace", "MainWindow")
+        self._save_user_settings()
         settings.setValue("geometry", self.saveGeometry())
         settings.setValue("windowState", self.saveState())
         self.machine.close()

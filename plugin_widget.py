@@ -90,19 +90,19 @@ class EdgeTraceWidget(QWidget):
             ctrl_panel.addWidget(hw_box)
 
         # --- Manual Jog ---
-        jog_box = QGroupBox("Manual Jog (Hold)")
-        jog_layout = QHBoxLayout(jog_box)
+        self.jog_box = QGroupBox("Manual Jog (Hold)")
+        jog_layout = QHBoxLayout(self.jog_box)
         self.jog_pad = JogPadWidget()
         self.jog_pad.jogPressed.connect(self._start_manual_jog)
         self.jog_pad.jogReleased.connect(self._stop_manual_jog)
         self.jog_pad.homeClicked.connect(self._home_machine)
         self.jog_pad.unlockClicked.connect(lambda: self._raw_cmd("$X"))
         jog_layout.addWidget(self.jog_pad)
-        ctrl_panel.addWidget(jog_box)
+        ctrl_panel.addWidget(self.jog_box)
 
         # --- Vision & Servo ---
-        sliders_box = QGroupBox("Vision && Servo Controls")
-        form = QFormLayout(sliders_box)
+        self.sliders_box = QGroupBox("Vision && Servo Controls")
+        form = QFormLayout(self.sliders_box)
         self.view_combo = QComboBox()
         self.view_combo.addItems(["Mask (Binarized)", "Mixed (Overlay)", "Original"])
         self.chan_combo = QComboBox()
@@ -119,17 +119,20 @@ class EdgeTraceWidget(QWidget):
         form.addRow("Look-Ahead:", self.row_radius)
         form.addRow("Feed Rate:", self.row_feed)
         form.addRow("Servo Gain:", self.row_gain)
-        ctrl_panel.addWidget(sliders_box)
+        ctrl_panel.addWidget(self.sliders_box)
 
         # --- Calibration & Camera-to-Tool Offset ---
-        cal_box = QGroupBox("Calibration && Tool Offset")
-        cal_layout = QVBoxLayout(cal_box)
+        self.cal_box = QGroupBox("Calibration && Tool Offset")
+        cal_layout = QVBoxLayout(self.cal_box)
+        self.off_widget = QWidget()
+        off_row = QHBoxLayout(self.off_widget)
+        off_row.setContentsMargins(0, 0, 0, 0)
         btn_cal = QPushButton("Run Auto-Calibration")
         btn_cal.clicked.connect(self.start_calibration)
         self.lbl_calib = QLabel(f"Calib: {self.calibrator.status_msg}")
         self.lbl_calib.setWordWrap(True)
 
-        off_row = QHBoxLayout()
+        off_row = QHBoxLayout(self.off_widget)
         self.spin_off_x = QDoubleSpinBox()
         self.spin_off_y = QDoubleSpinBox()
         for sp in (self.spin_off_x, self.spin_off_y):
@@ -143,13 +146,13 @@ class EdgeTraceWidget(QWidget):
 
         cal_layout.addWidget(btn_cal)
         cal_layout.addWidget(self.lbl_calib)
-        cal_layout.addLayout(off_row)
-        ctrl_panel.addWidget(cal_box)
-
+        cal_layout.addWidget(self.off_widget)
+        ctrl_panel.addWidget(self.cal_box)
+        
         # --- Trace & Send to Host ---
-        scan_box = QGroupBox("Edge Tracing")
-        scan_layout = QVBoxLayout(scan_box)
-
+        self.scan_box = QGroupBox("Edge Tracing")
+        scan_layout = QVBoxLayout(self.scan_box)
+        
         opt_row = QHBoxLayout()
         self.chk_autostop = QCheckBox("Auto-Stop Loop")
         self.chk_autostop.setChecked(True)
@@ -175,10 +178,10 @@ class EdgeTraceWidget(QWidget):
         act_row = QHBoxLayout()
         btn_clear = QPushButton("Clear")
         btn_clear.clicked.connect(self.clear_path)
-        btn_send = QPushButton("Insert into Canvas")
-        btn_send.clicked.connect(self.emit_contour_to_host)
+        self.btn_send = QPushButton("Insert into Canvas")
+        self.btn_send.clicked.connect(self.emit_contour_to_host)
         act_row.addWidget(btn_clear)
-        act_row.addWidget(btn_send)
+        act_row.addWidget(self.btn_send)
 
         self.lbl_status = QLabel("Status: Idle\nPos: X=0.00 Y=0.00\nPoints: 0")
         scan_layout.addLayout(opt_row)
@@ -186,7 +189,7 @@ class EdgeTraceWidget(QWidget):
         scan_layout.addWidget(self.btn_run)
         scan_layout.addLayout(act_row)
         scan_layout.addWidget(self.lbl_status)
-        ctrl_panel.addWidget(scan_box)
+        ctrl_panel.addWidget(self.scan_box)
         ctrl_panel.addStretch()
 
         right_splitter = QSplitter(Qt.Horizontal)

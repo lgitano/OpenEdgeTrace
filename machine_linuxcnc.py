@@ -47,14 +47,13 @@ class LinuxCNCMachine(MachineInterface):
         self.stat.poll()
 
         self.camera_index = camera_index
-        self.cap: cv2.VideoCapture | None = cv2.VideoCapture(camera_index, cv2.CAP_V4L2)
-        if not self.cap.isOpened():
-            self.cap.release()
-            self.cap = cv2.VideoCapture(camera_index)
-        if not self.cap.isOpened():
-            self.cap.release()
+        self.cap: cv2.VideoCapture | None = None
+        try:
+            from camera_utils import open_camera_capture
+
+            self.cap = open_camera_capture(camera_index)
+        except Exception:
             self.cap = None
-            raise RuntimeError(f"Could not open camera /dev/video{camera_index}.")
 
         self.cap.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
         self.cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
@@ -76,11 +75,13 @@ class LinuxCNCMachine(MachineInterface):
         return True, "LinuxCNC: Connected & Ready"
 
     def get_position(self) -> tuple[float, float]:
-        """Return current work-coordinate (G54/active) X and Y positions in mm."""
-        self.stat.poll()
-        pos = self.stat.actual_position
-        offset = self.stat.g5x_offset
-        return float(pos[0] - offset[0]), float(pos[1] - offset[1])
+        try:
+            self.stat.poll()
+            pos = self.stat.actual_position
+            self._last_pos = (float(pos[0]), float(pos[1]))
+        except Exception:
+            pass
+        return getattr(self, "_last_pos", (0.0, 0.0))
 
     def _ensure_manual_teleop(self) -> None:
         """Switch LinuxCNC into MANUAL + TELEOP mode once before jogging."""
@@ -142,13 +143,22 @@ class LinuxCNCMachine(MachineInterface):
         self._teleop_initialized = False
 
     def get_camera_frame(self) -> np.ndarray:
-        """Read the latest BGR frame from the USB microscope / webcam."""
-        if self.cap is None or not self.cap.isOpened():
-            return np.zeros((480, 640, 3), dtype=np.uint8)
-        ret, frame = self.cap.read()
-        if not ret or frame is None:
-            return np.zeros((480, 640, 3), dtype=np.uint8)
-        return frame
+        if self.cap is not None:
+            ret, frame = self.cap.read()
+            if ret and frame is not None:
+                return frame
+        blank = np.zeros((480, 640, 3), dtype=np.uint8)
+        cv2.putText(
+            blank,
+            "Camera busy or unavailable (check CAMVIEW / Camera selector)",
+            (35, 240),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            0.52,
+            (180, 180, 180),
+            1,
+        )
+        return blank
+
 
     def close(self) -> None:
         """Stop axes and release the camera device cleanly."""

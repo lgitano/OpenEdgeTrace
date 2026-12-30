@@ -39,8 +39,64 @@ class EdgeTracker:
 
         k = max(1, int(self.smoothing) | 1)
         blurred = cv2.GaussianBlur(gray, (k, k), 0)
+        self._last_blurred = blurred
         _, mask = cv2.threshold(blurred, self.threshold, 255, cv2.THRESH_BINARY)
         return gray, mask
+
+    def _refine_subpixel_edge(
+        self, pt: np.ndarray, center: np.ndarray
+    ) -> np.ndarray:
+        """
+        Refine a pixel edge coordinate to sub-pixel precision using parabolic
+        gradient centroid interpolation on the blurred grayscale image.
+        """
+        if self._last_blurred is None:
+            return pt
+
+        h, w = self._last_blurred.shape
+        vec = pt - center
+        norm = float(np.linalg.norm(vec))
+        if norm < 1e-6:
+            return pt
+        normal = vec / norm
+
+        # Sample intensity along normal from -3 px to +3 px around `pt`
+        offsets = np.arange(-3, 4, dtype=float)
+        sample_xs = pt[0] + offsets * normal[0]
+        sample_ys = pt[1] + offsets * normal[1]
+
+        if (
+            np.min(sample_xs) < 1
+            or np.max(sample_xs) >= w - 2
+            or np.min(sample_ys) < 1
+            or np.max(sample_ys) >= h - 2
+        ):
+            return pt
+
+        # Bilinear sampling on blurred grayscale image
+        x0 = np.floor(sample_xs).astype(int)
+        y0 = np.floor(sample_ys).astype(int)
+        fx = sample_xs - x0
+        fy = sample_ys - y0
+
+        img = self._last_blurred.astype(float)
+        vals = (
+            img[y0, x0] * (1.0 - fx) * (1.0 - fy)
+            + img[y0, x0 + 1] * fx * (1.0 - fy)
+            + img[y0 + 1, x0] * (1.0 - fx) * fy
+            + img[y0 + 1, x0 + 1] * fx * fy
+        )
+
+        # Gradient magnitude along the 1D normal profile
+        grads = np.abs(np.gradient(vals))
+        total_g = float(np.sum(grads))
+        if total_g < 1e-6:
+            return pt
+
+        sub_shift = float(np.sum(offsets * grads) / total_g)
+        sub_shift = float(np.clip(sub_shift, -1.5, 1.5))
+        return pt + sub_shift * normal
+
 
     def compute_tracking_vector(
         self, mask: np.ndarray
@@ -53,21 +109,19 @@ class EdgeTracker:
         bool,
     ]:
         """
-        Compute normalized velocity command and dual-ball overlay points.
-
-        Returns:
-            `(vx_cam, vy_cam, inner_pt, outer_pt, edge_offset_px, found)`
+        Original v1.1.0 dual-ball look-ahead controller enhanced with sub-pixel
+        grayscale gradient edge refinement.
         """
         h, w = mask.shape
         cx, cy = w // 2, h // 2
         center_vec = np.array([float(cx), float(cy)], dtype=float)
 
-        # Detect morphological boundary pixels (white edge pixels touching black)
+        # Morphological boundary pixels
         kernel = np.ones((3, 3), np.uint8)
         eroded = cv2.erode(mask, kernel, iterations=1)
         edge_img = cv2.subtract(mask, eroded)
 
-        # 1. Inner ball: nearest edge pixel within inner capture zone
+        # 1. Inner ball: nearest edge pixel within inner capture zone + sub-pixel refinement
         inner_r = max(12, int(self.lookahead_r * 0.45))
         y_min = max(0, cy - inner_r)
         y_max = min(h, cy + inner_r + 1)
@@ -86,11 +140,12 @@ class EdgeTracker:
             dists_inner = np.linalg.norm(pts_inner - center_vec, axis=1)
             nearest_idx = int(np.argmin(dists_inner))
             nearest_pt = pts_inner[nearest_idx]
-            inner_pt = (int(round(nearest_pt[0])), int(round(nearest_pt[1])))
-            diff_inner = nearest_pt - center_vec
+            refined_pt = self._refine_subpixel_edge(nearest_pt, center_vec)
+            inner_pt = (int(round(refined_pt[0])), int(round(refined_pt[1])))
+            diff_inner = refined_pt - center_vec
             edge_offset_px = (float(diff_inner[0]), float(diff_inner[1]))
 
-            dist_val = float(dists_inner[nearest_idx])
+            dist_val = float(np.linalg.norm(diff_inner))
             if dist_val > 1.0:
                 center_pull = (diff_inner / dist_val) * min(1.0, dist_val / float(inner_r))
 
@@ -105,7 +160,6 @@ class EdgeTracker:
 
         if len(transitions) == 0:
             if len(rx) > 0:
-                # Edge inside inner zone but hasn't reached outer look-ahead circle yet
                 norm = float(np.linalg.norm(center_pull))
                 if norm > 1e-6:
                     u = center_pull / norm
@@ -159,4 +213,5 @@ class EdgeTracker:
             edge_offset_px,
             True,
         )
+
 

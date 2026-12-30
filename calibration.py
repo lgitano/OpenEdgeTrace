@@ -14,9 +14,9 @@ import math
 import numpy as np
 import cv2
 
-DEFAULT_CALIB_FILE = os.path.join(
-    os.path.dirname(os.path.abspath(__file__)), "calibration.json"
-)
+_CONFIG_DIR = os.path.join(os.path.expanduser("~"), ".config", "OpenEdgeTrace")
+os.makedirs(_CONFIG_DIR, exist_ok=True)
+DEFAULT_CALIB_FILE = os.path.join(_CONFIG_DIR, "calibration.json")
 
 class CalibState(Enum):
     """States of the non-blocking automatic calibration sequence."""

@@ -67,12 +67,11 @@ def list_available_cameras(max_probe: int = 6) -> list[tuple[int, str]]:
 
             cap = open_camera_capture(idx)
             if cap.isOpened():
-                ret, _ = cap.read()
                 cap.release()
-                if ret:
-                    cameras.append((idx, f"/dev/video{idx} - {dev_name}"))
+                cameras.append((idx, f"/dev/video{idx} - {dev_name}"))
             else:
                 cap.release()
+
     else:
         for idx in range(max_probe):
             cap = open_camera_capture(idx)

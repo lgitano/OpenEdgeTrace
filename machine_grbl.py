@@ -1,8 +1,8 @@
 """
 GRBL / FluidNC serial and Ethernet (TCP) hardware adapter for OpenEdgeTrace.
 
-Supports both USB serial ports (`/dev/ttyACM0`, `/dev/ttyUSB0`) and raw TCP
-socket bridges (`tcp://192.168.1.50:23` or `192.168.1.50:8080`) used by
+Supports both USB serial ports (`/dev/ttyACM0`, `/dev/ttyUSB0`, `COM3`, `COM13`)
+and raw TCP socket bridges (`tcp://192.168.1.50:23` or `192.168.1.50:8080`) used by
 ESP32 / FluidNC / grblHAL Ethernet controllers.
 """
 
@@ -104,21 +104,24 @@ class GRBLMachine(MachineInterface):
                 raise RuntimeError(
                     "Python module 'pyserial' not found. Install via: pip install pyserial"
                 )
-            ser = serial.Serial()
-            ser.port = self.port_name
-            ser.baudrate = baudrate
-            ser.timeout = 0.1
-            ser.write_timeout = 0.2
-            ser.dsrdtr = False
-            ser.rtscts = False
-            ser.open()
-            ser.dtr = True
-            ser.rts = False
-            time.sleep(0.2)
+            ser = serial.Serial(
+                port=self.port_name,
+                baudrate=baudrate,
+                timeout=0.05,
+                write_timeout=0.2,
+                dsrdtr=False,
+                rtscts=False,
+            )
+            try:
+                ser.dtr = False
+                ser.rts = False
+            except Exception:
+                pass
+            time.sleep(1.5)
             self.transport = ser
 
         self.transport.write(b"\r\n\r\n")
-        time.sleep(1.0)
+        time.sleep(0.5)
         self.transport.reset_input_buffer()
 
         self.cap: cv2.VideoCapture | None = open_camera_capture(camera_index)
@@ -140,10 +143,10 @@ class GRBLMachine(MachineInterface):
         self._wco: tuple[float, float] = (0.0, 0.0)
         self._last_cmd_time: float = 0.0
 
-        self._running_poll = True
+        self._polling = True
+        self._pending_jogs = 0
         self._poll_thread = threading.Thread(target=self._poll_loop, daemon=True)
         self._poll_thread.start()
-
     @staticmethod
     def _is_tcp_target(target: str) -> bool:
         return target.startswith("tcp://") or (
@@ -157,21 +160,24 @@ class GRBLMachine(MachineInterface):
         return host.strip(), int(port_str.strip())
 
     def _poll_loop(self) -> None:
-        while self._running_poll and self.transport.is_open:
+        while self._polling and self.transport is not None and self.transport.is_open:
             try:
                 with self._lock:
                     self.transport.write(b"?")
                     while self.transport.in_waiting > 0:
-                        raw = (
-                            self.transport.readline()
-                            .decode("utf-8", errors="ignore")
-                            .strip()
-                        )
-                        if raw.startswith("<") and raw.endswith(">"):
+                        raw = self.transport.readline().decode("utf-8", errors="ignore").strip()
+                        if not raw:
+                            continue
+                        if raw == "ok":
+                            self._pending_jogs = max(0, self._pending_jogs - 1)
+                        elif raw.startswith("error:") or raw.startswith("ALARM:"):
+                            self._pending_jogs = 0
+                            self._state = raw
+                        elif raw.startswith("<") and raw.endswith(">"):
                             self._parse_status_report(raw[1:-1])
-            except Exception:
-                pass
-            time.sleep(0.065)
+            except Exception as exc:
+                self._state = f"IO Error: {exc}"
+            time.sleep(0.05)
 
     def _parse_status_report(self, payload: str) -> None:
         parts = payload.split("|")
@@ -207,33 +213,27 @@ class GRBLMachine(MachineInterface):
         )
 
     def jog_velocity(self, vx_mm_s: float, vy_mm_s: float) -> None:
-        """Send low-latency GRBL 1.1 real-time jog commands without buffer lag."""
-        ready, _ = self.get_status_reason()
-        if not ready:
-            return
-
         now = time.monotonic()
-        if (now - self._last_cmd_time) < 0.10:
+        if self._pending_jogs >= 6 or (now - self._last_cmd_time) < 0.065:
             return
 
-        speed_mm_s = float(np.hypot(vx_mm_s, vy_mm_s))
-        if speed_mm_s < 0.05:
+        speed = float(np.hypot(vx_mm_s, vy_mm_s))
+        if speed < 0.05:
             self.stop()
             return
 
-        horizon_s = 0.15
+        horizon_s = 0.09
         dx = vx_mm_s * horizon_s
         dy = vy_mm_s * horizon_s
-        feed_mm_min = max(10.0, speed_mm_s * 60.0)
+        feed_min = max(15.0, speed * 60.0)
+        cmd = f"$J=G91 G21 X{dx:.4f} Y{dy:.4f} F{feed_min:.1f}\n".encode("ascii")
 
-        cmd = f"$J=G91 G21 X{dx:.3f} Y{dy:.3f} F{feed_mm_min:.1f}\n".encode("ascii")
         try:
             with self._lock:
-                self.transport.write(b"\x85")
                 self.transport.write(cmd)
-        except Exception:
-            pass
-
+                self._pending_jogs += 1
+        except Exception as exc:
+            self._state = f"Write Error: {exc}"
         self._last_cmd_time = now
 
     def jog_step(self, dx_mm: float, dy_mm: float, feed_mm_min: float = 1200.0) -> None:
@@ -254,10 +254,10 @@ class GRBLMachine(MachineInterface):
             pass
 
     def stop(self) -> None:
-        """Immediately cancel active GRBL jog motion using real-time byte `0x85`."""
         try:
             with self._lock:
                 self.transport.write(b"\x85")
+                self._pending_jogs = 0
         except Exception:
             pass
 
@@ -270,7 +270,7 @@ class GRBLMachine(MachineInterface):
         return frame
 
     def close(self) -> None:
-        self._running_poll = False
+        self._polling = False
         self.stop()
         if self.transport is not None and self.transport.is_open:
             self.transport.close()
