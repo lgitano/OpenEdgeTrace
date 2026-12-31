@@ -1,3 +1,4 @@
+from export import get_default_export_path, save_last_export_dir
 """
 PySide6 dockable main window for OpenEdgeTrace.
 
@@ -31,7 +32,7 @@ class MainWindow(QMainWindow):
 
     def __init__(self) -> None:
         super().__init__()
-        self.setWindowTitle("OpenEdgeTrace v1.2.0")
+        self.setWindowTitle("OpenEdgeTrace v1.2.1")
         self.resize(1240, 780)
         self.setDockNestingEnabled(True)
 
@@ -401,7 +402,7 @@ class MainWindow(QMainWindow):
             filepath, selected_filter = QFileDialog.getSaveFileName(
                 self,
                 "Export Scanned Contour",
-                "scan_output.dxf",
+                get_default_export_path("scan_output.dxf"),
                 "DXF Files (*.dxf);;SVG Files (*.svg)",
                 options=QFileDialog.Option.DontUseNativeDialog,
             )
@@ -410,6 +411,7 @@ class MainWindow(QMainWindow):
 
         if not filepath:
             return
+        save_last_export_dir(filepath)
         if "." not in filepath.split("/")[-1]:
             filepath += ".svg" if "SVG" in selected_filter else ".dxf"
 
@@ -443,7 +445,7 @@ class MainWindow(QMainWindow):
         QMessageBox.about(
             self,
             "About OpenEdgeTrace",
-            "<h3>OpenEdgeTrace v1.2.0</h3>"
+            "<h3>OpenEdgeTrace v1.2.1</h3>"
             "<p>Open-source optical edge-following &amp; CAD contour digitization "
             "for CNC routers, laser cutters, and 3D printers.</p>"
             "<p><b>Author:</b> lgitano<br>"

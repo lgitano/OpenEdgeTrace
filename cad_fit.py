@@ -43,7 +43,23 @@ class ArcSegment:
     p1: tuple[float, float]
     p2: tuple[float, float]
 
-Primitive = LineSegment | ArcSegment
+@dataclass
+class CircleSegment:
+    """Closed 2D CAD circle in millimeters."""
+
+    center: tuple[float, float]
+    radius: float
+
+    @property
+    def p1(self) -> tuple[float, float]:
+        return (self.center[0] + self.radius, self.center[1])
+
+    @property
+    def p2(self) -> tuple[float, float]:
+        return self.p1
+
+Primitive = LineSegment | ArcSegment | CircleSegment
+
 
 def _fit_line_tls(pts: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """Fit an infinite 2D line `(mean_point, unit_direction)` via SVD."""
@@ -148,6 +164,15 @@ def reconstruct_cad_geometry(
 
     pts = np.array(simplified, dtype=float)
     runs = _split_at_corners(pts, is_closed=is_closed, corner_angle_deg=corner_angle_deg)
+    
+        # Special case: closed contour with no sharp corners -> test for a full circle
+    if is_closed and len(runs) == 1 and enable_arcs and len(runs[0]) >= 6:
+        full_run = runs[0]
+        center, radius, rms = _fit_circle_kasa(full_run)
+        span_x = float(np.max(full_run[:, 0]) - np.min(full_run[:, 0]))
+        span_y = float(np.max(full_run[:, 1]) - np.min(full_run[:, 1]))
+        if 0.5 <= radius <= 500.0 and span_x > radius * 1.2 and span_y > radius * 1.2 and rms <= arc_fit_tol_mm * 1.5:
+            return [CircleSegment(center=center, radius=radius)], True
 
     fitted_items: list[ArcSegment | tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]] = []
 
@@ -260,7 +285,7 @@ def export_cad_primitives(filepath: str, primitives: list[Primitive], is_closed:
         all_pts: list[tuple[float, float]] = []
         for prim in primitives:
             all_pts.extend([prim.p1, prim.p2])
-            if isinstance(prim, ArcSegment):
+        if isinstance(prim, (ArcSegment, CircleSegment)):
                 cx, cy = prim.center
                 r = prim.radius
                 all_pts.extend([(cx - r, cy - r), (cx + r, cy + r)])
@@ -282,15 +307,24 @@ def export_cad_primitives(filepath: str, primitives: list[Primitive], is_closed:
         for prim in primitives:
             if isinstance(prim, LineSegment):
                 cmds.append(f"L {tx(prim.p2[0]):.4f} {ty(prim.p2[1]):.4f}")
+            elif isinstance(prim, CircleSegment):
+                cx, cy = prim.center
+                r = prim.radius
+                cmds = [
+                    f"M {tx(cx + r):.4f} {ty(cy):.4f}",
+                    f"A {r:.4f} {r:.4f} 0 1 0 {tx(cx - r):.4f} {ty(cy):.4f}",
+                    f"A {r:.4f} {r:.4f} 0 1 0 {tx(cx + r):.4f} {ty(cy):.4f} Z",
+                ]
+                break
             else:
-                # In SVG Y-down coordinates, CCW in machine coords flips sweep flag
                 sweep = 0 if prim.ccw else 1
                 cmds.append(
                     f"A {prim.radius:.4f} {prim.radius:.4f} 0 0 {sweep} "
                     f"{tx(prim.p2[0]):.4f} {ty(prim.p2[1]):.4f}"
                 )
-        if is_closed:
+        if is_closed and not isinstance(primitives[0], CircleSegment):
             cmds.append("Z")
+
 
         svg = (
             f'<?xml version="1.0" encoding="UTF-8"?>\n'
@@ -325,6 +359,15 @@ def export_cad_primitives(filepath: str, primitives: list[Primitive], is_closed:
                 "11", f"{prim.p2[0]:.4f}",
                 "21", f"{prim.p2[1]:.4f}",
                 "31", "0.0000",
+            ])
+        elif isinstance(prim, CircleSegment):
+            lines.extend([
+                "0", "CIRCLE",
+                "8", "0",
+                "10", f"{prim.center[0]:.4f}",
+                "20", f"{prim.center[1]:.4f}",
+                "30", "0.0000",
+                "40", f"{prim.radius:.4f}",
             ])
         else:
             a_start = prim.start_angle_deg if prim.ccw else prim.end_angle_deg

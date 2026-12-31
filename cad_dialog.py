@@ -1,3 +1,4 @@
+from export import get_default_export_path, save_last_export_dir
 """
 Interactive CAD Geometry Reconstruction Dialog (`cad_dialog.py`) for OpenEdgeTrace.
 
@@ -18,6 +19,7 @@ from widgets import ZoomableGraphicsView
 from cad_fit import (
     LineSegment,
     ArcSegment,
+    CircleSegment,
     Primitive,
     reconstruct_cad_geometry,
     export_cad_primitives,
@@ -90,7 +92,11 @@ class CadPreviewView(ZoomableGraphicsView):
                     span = -((a1 - a2) % 360.0)
                 arcs_path.arcMoveTo(rect, a1)
                 arcs_path.arcTo(rect, a1, span)
-
+            elif isinstance(prim, CircleSegment):
+                cx, cy = prim.center
+                r = prim.radius
+                arcs_path.addEllipse(QRectF(cx - r, -(cy + r), 2.0 * r, 2.0 * r))
+ 
             for vx, vy in (prim.p1, prim.p2):
                 dot = QGraphicsEllipseItem(-3.5, -3.5, 7, 7)
                 dot.setBrush(QBrush(QColor(255, 210, 0)))
@@ -222,7 +228,7 @@ class CadReconstructionDialog(QDialog):
             enable_arcs=self.chk_arcs.isChecked(),
         )
         n_lines = sum(1 for p in self.primitives if isinstance(p, LineSegment))
-        n_arcs = sum(1 for p in self.primitives if isinstance(p, ArcSegment))
+        n_arcs = sum(1 for p in self.primitives if isinstance(p, (ArcSegment, CircleSegment)))
         self.lbl_summary.setText(
             f"Reconstructed Geometry:\n"
             f"- {n_lines} Straight Lines (Green)\n"
@@ -242,12 +248,13 @@ class CadReconstructionDialog(QDialog):
         filepath, selected_filter = QFileDialog.getSaveFileName(
             self,
             "Export Reconstructed CAD Geometry",
-            "cad_reconstructed.dxf",
+            get_default_export_path("cad_reconstructed.dxf"),
             "DXF Files (*.dxf);;SVG Files (*.svg)",
             options=QFileDialog.Option.DontUseNativeDialog,
         )
         if not filepath:
             return
+        save_last_export_dir(filepath)
         if "." not in filepath.split("/")[-1]:
             filepath += ".svg" if "SVG" in selected_filter else ".dxf"
 
