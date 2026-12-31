@@ -291,4 +291,19 @@ def export_contour(
         write_dxf(filepath, simplified, is_closed, smooth_curves=smooth_curves)
 
     return len(simplified)
+    
+def get_default_export_path(filename: str = "scan_output.dxf") -> str:
+    """Return `filename` inside the last used export directory, if saved."""
+    from PySide6.QtCore import QSettings
+
+    last_dir = str(QSettings("OpenEdgeTrace", "Paths").value("last_export_dir", ""))
+    return os.path.join(last_dir, filename) if last_dir else filename
+
+def save_last_export_dir(filepath: str) -> None:
+    """Remember the directory of `filepath` for future file dialogs."""
+    from PySide6.QtCore import QSettings
+
+    QSettings("OpenEdgeTrace", "Paths").setValue(
+        "last_export_dir", os.path.dirname(os.path.abspath(filepath))
+    )
 

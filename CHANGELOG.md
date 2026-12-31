@@ -2,6 +2,15 @@
 
 All notable changes to **OpenEdgeTrace** are documented in this file.
 
+## - 2026-12-31
+
+### Added
+- **Full Closed Circle CAD Reconstruction (`cad_fit.py`, `cad_dialog.py`)**: Detects closed circular contours without corners (`CircleSegment`) and exports native R12 DXF `CIRCLE` entities and closed SVG circles.
+- **Persistent Export Directory (`export.py`, `ui.py`, `cad_dialog.py`, `qtvcp_panel.py`)**: Remembers the last used export directory across all file dialogs via `QSettings`.
+
+### Improved
+- **LinuxCNC QtDragon Embedded Layout (`qtvcp_panel.py`)**: Compact 2-column control strip with aligned action buttons, automatic parent X11 container sizing, `Hide Camera View` toggle for full-width tracking canvas, and persistent dock state restoration.
+
 ## - 2026-12-29
 
 ### Added

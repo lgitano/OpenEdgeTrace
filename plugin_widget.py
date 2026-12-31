@@ -176,11 +176,11 @@ class EdgeTraceWidget(QWidget):
         self.btn_run.clicked.connect(self.toggle_run)
 
         act_row = QHBoxLayout()
-        btn_clear = QPushButton("Clear")
-        btn_clear.clicked.connect(self.clear_path)
+        self.btn_clear = QPushButton("Clear")
+        self.btn_clear.clicked.connect(self.clear_path)
         self.btn_send = QPushButton("Insert into Canvas")
         self.btn_send.clicked.connect(self.emit_contour_to_host)
-        act_row.addWidget(btn_clear)
+        act_row.addWidget(self.btn_clear)
         act_row.addWidget(self.btn_send)
 
         self.lbl_status = QLabel("Status: Idle\nPos: X=0.00 Y=0.00\nPoints: 0")
